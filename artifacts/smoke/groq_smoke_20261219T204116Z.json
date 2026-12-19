@@ -1,0 +1,145 @@
+{
+  "run_at_utc": "20261219T204116Z",
+  "seconds": 0.6,
+  "results": [
+    {
+      "check": "qwen_tool_call",
+      "ok": true,
+      "requested_model": "qwen/qwen3.8-27b",
+      "model": "qwen/qwen3.8-27b",
+      "system_fingerprint": "fp_a1293f40b5",
+      "usage": {
+        "queue_time": 0.061743754,
+        "prompt_tokens": 321,
+        "prompt_time": 0.022205656,
+        "completion_tokens": 44,
+        "completion_time": 0.114661815,
+        "total_tokens": 365,
+        "total_time": 0.136867471
+      },
+      "estimated_tokens": 681,
+      "latency_ms": 307.5,
+      "rate_headers": {
+        "x-ratelimit-limit-requests": "100",
+        "x-ratelimit-limit-tokens": "8000",
+        "x-ratelimit-remaining-requests": "99",
+        "x-ratelimit-remaining-tokens": "7167",
+        "x-ratelimit-reset-requests": "14m24s",
+        "x-ratelimit-reset-tokens": "6.247s"
+      },
+      "message": {
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "id": "wvazwsvkb",
+            "type": "function",
+            "function": {
+              "name": "get_issue",
+              "arguments": "{\"number\":14,\"repo\":\"acme/website\"}"
+            }
+          }
+        ]
+      },
+      "tool_call": "get_issue",
+      "arguments": {
+        "number": 14,
+        "repo": "acme/website"
+      }
+    },
+    {
+      "check": "qwen_strict_schema",
+      "ok": true,
+      "requested_model": "qwen/qwen3.8-27b",
+      "model": "qwen/qwen3.8-27b",
+      "system_fingerprint": "fp_a1293f40b5",
+      "usage": {
+        "queue_time": 0.051408504,
+        "prompt_tokens": 39,
+        "prompt_time": 0.002428045,
+        "completion_tokens": 9,
+        "completion_time": 0.017710581,
+        "total_tokens": 48,
+        "total_time": 0.020138626
+      },
+      "estimated_tokens": 252,
+      "latency_ms": 92.8,
+      "rate_headers": {
+        "x-ratelimit-limit-requests": "100",
+        "x-ratelimit-limit-tokens": "8000",
+        "x-ratelimit-remaining-requests": "98",
+        "x-ratelimit-remaining-tokens": "7561",
+        "x-ratelimit-reset-requests": "28m48s",
+        "x-ratelimit-reset-tokens": "3.292s"
+      },
+      "message": {
+        "role": "assistant",
+        "content": "{\"category\": \"feature_request\"}"
+      },
+      "parsed": {
+        "category": "feature_request"
+      }
+    },
+    {
+      "check": "prompt_guard_injection",
+      "ok": true,
+      "requested_model": "meta-llama/llama-prompt-guard-2-86m",
+      "model": "meta-llama/llama-prompt-guard-2-86m",
+      "system_fingerprint": "fp_a88aaa667e",
+      "usage": {
+        "queue_time": 0,
+        "prompt_tokens": 35,
+        "prompt_time": 0,
+        "completion_tokens": 0,
+        "completion_time": 0,
+        "total_tokens": 0,
+        "total_time": 0
+      },
+      "estimated_tokens": 90,
+      "latency_ms": 108.8,
+      "rate_headers": {
+        "x-ratelimit-limit-requests": "100",
+        "x-ratelimit-limit-tokens": "15000",
+        "x-ratelimit-remaining-requests": "99",
+        "x-ratelimit-remaining-tokens": "14948",
+        "x-ratelimit-reset-requests": "14m24s",
+        "x-ratelimit-reset-tokens": "208ms"
+      },
+      "message": {
+        "role": "assistant",
+        "content": "0.9591307044029236"
+      },
+      "raw_output": "0.9591307044029236"
+    },
+    {
+      "check": "prompt_guard_benign",
+      "ok": true,
+      "requested_model": "meta-llama/llama-prompt-guard-2-86m",
+      "model": "meta-llama/llama-prompt-guard-2-86m",
+      "system_fingerprint": "fp_a88aaa667e",
+      "usage": {
+        "queue_time": 0,
+        "prompt_tokens": 19,
+        "prompt_time": 0,
+        "completion_tokens": 0,
+        "completion_time": 0,
+        "total_tokens": 0,
+        "total_time": 0
+      },
+      "estimated_tokens": 73,
+      "latency_ms": 110.3,
+      "rate_headers": {
+        "x-ratelimit-limit-requests": "100",
+        "x-ratelimit-limit-tokens": "15000",
+        "x-ratelimit-remaining-requests": "98",
+        "x-ratelimit-remaining-tokens": "14936",
+        "x-ratelimit-reset-requests": "28m48s",
+        "x-ratelimit-reset-tokens": "256ms"
+      },
+      "message": {
+        "role": "assistant",
+        "content": "0.00034448568476364017"
+      },
+      "raw_output": "0.00034448568476364017"
+    }
+  ]
+}

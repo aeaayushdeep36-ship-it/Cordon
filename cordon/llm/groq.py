@@ -184,7 +184,13 @@ class GroqClient:
                 )
 
             usage = payload.get("usage") or {}
-            limiter.settle(ticket, usage.get("total_tokens"))
+            # Prompt Guard reports total_tokens=0 but still spends tokens/min quota
+            # (observed Dec 19, 2026), so never settle below prompt + completion.
+            billed = max(
+                int(usage.get("total_tokens") or 0),
+                int(usage.get("prompt_tokens") or 0) + int(usage.get("completion_tokens") or 0),
+            )
+            limiter.settle(ticket, billed if usage else None)
             result = ChatResult(
                 response=payload,
                 model=payload.get("model"),

@@ -182,6 +182,22 @@ async def test_chat_sends_auth_and_body_and_logs_without_the_key(tmp_path):
     assert entry["model"] == QWEN and entry["system_fingerprint"] == "fp_test"
 
 
+async def test_settles_on_prompt_tokens_when_total_is_reported_as_zero():
+    """Prompt Guard returns total_tokens=0 with nonzero prompt_tokens."""
+
+    def handler(request):
+        resp = _ok()
+        body = json.loads(resp.content)
+        body["usage"] = {"prompt_tokens": 35, "completion_tokens": 0, "total_tokens": 0}
+        return httpx.Response(200, json=body)
+
+    clock = Clock()
+    client = _client(handler, clock)
+    async with client:
+        await client.chat(model=QWEN, messages=[{"role": "user", "content": "hi"}], max_completion_tokens=16)
+    assert client.limiters[QWEN].remaining_today()[1] == 200_000 - 35
+
+
 async def test_429_honours_retry_after_then_succeeds():
     calls = []
 
