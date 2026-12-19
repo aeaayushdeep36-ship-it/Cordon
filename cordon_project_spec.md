@@ -1,0 +1,297 @@
+# Cordon — Complete Project Specification & Verified Engineering Blueprint
+
+**Target Event:** [Zyrelyx Global AI Hackathon](https://zyrelyx-global-ai-hackathon.devpost.com/)
+
+**Verification Verdict:** **CONDITIONAL GO** (Credibility Score: **8.5 / 10**, subject to the 3 Lock-In Tweaks in Section 6)
+
+**Submission Window:** Dec 01–31, 2026 (Devpost listing, checked Dec 19, 2026). Confirm the exact cut-off time and time zone on the Devpost page.
+
+**Citation Check (Dec 19, 2026):** Every source in Section 3 was re-checked against its primary page. Items still marked *unverified* must be confirmed before they appear in the README, UI, or video.
+
+## 1. Hackathon Constraints, Rubric & Non-Negotiable Rules
+
+### Judging Rubric & Panel
+
+> **Verification status:** Devpost blocks automated fetching of the Overview and Rules pages, so the rubric weights, judge names, eligibility rules, anti-fabrication rule, and prize form below are *unverified* and must be checked in a browser. Confirmed via the Devpost API: online event, $15,000 total across 3 prizes (Devpost tags them as **cash**, which conflicts with the "credits" wording below), submissions Dec 01–31, 2026. A search snippet of the Overview confirms asynchronous judging by a panel focused on architecture, fault tolerance, orchestration reliability, and real-world impact.
+
+* **Technical Architecture & Engineering Depth (35%):** System design, multi-agent orchestration logic, tool-use reliability, state/memory management, latency optimization, and production-grade code (explicitly rejecting thin API wrappers).
+
+* **Innovation & Originality (25%):** Genuinely new agentic patterns or technical capabilities differentiated from existing market tools.
+
+* **Real-World Utility & Scalability (25%):** Practical enterprise/developer impact, commercial viability, security/guardrail readiness, and scaling to production workloads.
+
+* **Execution & Demo Clarity (15%):** Working live deployment, inspectable public repository, documentation clarity, and a technical walkthrough video showing live end-to-end execution.
+
+* **Judging Panel:** Carmen Ragg (Associate Partner, McKinsey & Company), Sai Santhosh (AI Product Manager & Researcher), Kobi Tioro (AI Product Leader).
+
+* **Prize Structure:** \$15,000 total (\$7,000 / \$5,000 / \$3,000), allocated as Adaption Labs enterprise AI infrastructure credits, API keys, and active licenses.
+
+### Rules & Submission Requirements
+
+* **Eligibility & Team Size:** Students only (above legal age of majority); solo or teams up to 4 members. Participants retain 100% IP ownership.
+
+* **Original Build Requirement:** All core application code, agent/orchestration logic, prompts, and assets must be newly built for this submission. Open-source libraries, frameworks, public APIs, and foundation models are permitted with explicit attribution in `README.md` and Devpost.
+
+* **Strict Anti-Fabrication Policy:** Fabricating benchmarks, metrics, or demo results results in immediate disqualification. Every metric displayed in the UI, README, or video must come from reproducible execution against real code and models.
+
+* **Incognito Pre-Submission Checklist:**
+
+  * Live URL must work in an incognito/private browser window with zero login walls, zero CORS issues, and resilient rate-limit handling.
+
+  * Public GitHub/GitLab repository with a working `README.md` and explicit third-party credits.
+
+  * Public or Unlisted YouTube/Vimeo demo video.
+
+* **Organizer Support:** `zyrelyx@gmail.com`
+
+## 2. Project Summary (In Simple Words)
+
+**Cordon** is a **Multi-Agent Boundary-Laundering & Effect-Control Runtime for MCP**. It sits directly between a team of AI agents and their Model Context Protocol (MCP) tools (`mcp-github`, `mcp-mail`, `mcp-vault`) so an attacker hiding malicious instructions inside an email, public GitHub issue, or webpage cannot trick one agent into ordering a teammate agent to leak private data or overspend a shared action budget.
+
+### The Three Multi-Agent Cracks Cordon Fixes
+
+1. **Two-Lane Agent Handoffs (Stops Boundary Laundering):** When Agent 1 delegates to Agent 2, Cordon splits the handoff into a **Trusted Task Lane** (planner instructions only) and an **Opaque Data Vault** (`h_<uuid>` handles). Agent 2's planner never sees raw untrusted text, so hidden commands cannot cross from Agent 1 into Agent 2's control plane.
+
+2. **Atomic Task-Wide Effect Budgets (Stops TOCTOU Overdrafts & Covert Exfiltration):** All sub-agents in a task tree draw from a single SQLite WAL reservation ledger (`BEGIN IMMEDIATE`), so concurrent sibling branches can never race each other to double-post, double-spend, or drip secrets across repeated calls.
+
+3. **Surgical Branch Freeze + Tamper-Proof Human Approval:** When one DAG branch gets poisoned, Cordon freezes *only* that tainted branch—allowing healthy sibling branches to finish—and opens a **zero-LLM-prose approval card** showing the raw RFC 8785 canonicalized JSON tool call (with invisible/bidi Unicode escaped) bound to a single-use cryptographic `action_hash`.
+
+## 3. Verified Research Backing, Standards & Competitive Wedge
+
+### Academic Foundations
+
+| Paper / Venue | Status & Date | Verified Findings | Scope Limits / Citation Discipline |
+| ----- | ----- | ----- | ----- |
+| **CaMeL** ([arXiv:2503.18813](https://arxiv.org/abs/2503.18813), Google / ETH Zurich, [IEEE SaTML 2026](https://satml.org/2026/accepted-papers/)) | Peer-reviewed (v1 Mar 2025; v2 Jun 2025) | **v2:** Solves **77%** of AgentDojo tasks with provable security vs. **84%** undefended (v1 was 67%). Introduces `P-LLM` + tool-less `Q-LLM` + capability provenance. | Research prototype only; single-agent scope; misses implicit flows and retry-loop leaks. |
+| **FIDES** ([arXiv:2505.23643](https://arxiv.org/abs/2505.23643), Microsoft) | Verified (v2 Sep 3, 2025) | Formalizes Confidentiality $\times$ Integrity product lattice, selective variable hiding, **P-T** (Trusted Action), and **P-F** (Permitted Flow). Stops all AgentDojo PIAs; completes **16%–24%** more tasks than basic IFC planners. | Single-agent planner; no MCP transport or rug-pull layer. |
+| **Multi-CaMeL** ([arXiv:2610.05640](https://arxiv.org/abs/2610.05640), Peters-Gill et al.) | Preprint (Oct 5, 2026) | Proves single-agent CaMeL **does not compose** due to **boundary laundering**. Dual-channel handoff (`message` + `variables` via `get_variable`) cuts average MultiAgentDojo ASR (`n=949` per model and configuration) from **12.9%** (no CaMeL) → **0.2%** (individual CaMeL) → **0.0%** (Multi-CaMeL). GPT-4.1: `36.1% → 0.5% → 0.0%` (the `0.5%` is confirmed in the text; the `36.1%` is *unverified*, Table III only). | Benign utility drops are much larger for GPT-4.1 and Gemini 2.5 Pro than for Claude Fable 5 and GPT-5.5 (confirmed in the text). The exact figures `-49.5 pp` Gemini 2.5 Pro, `-53.7 pp` GPT-4.1, and Fable 5 w/o refusals `-6.7 pp` are *unverified* (Table V only; check the PDF). Fable 5 refused 52 of 97 benign tasks. Restricted to tree topologies; no MCP protocol, stateful budgets, or recovery UI. |
+| **PRUDENTIA** ([arXiv:2602.11416](https://arxiv.org/pdf/2602.11416), [ICLR 2026](https://proceedings.iclr.cc/paper_files/paper/2026/hash/785cf5bc88e37c05dc549c7f75d270c2-Abstract-Conference.html)) | Peer-reviewed (ICLR 2026 proceedings; presentation format unverified) | Endorsement vs. approval cuts HITL load **1.9×** vs. FIDES (`73.2%` completion / `19.2` HITL vs. `75.7%` / `36.8` on `o4-mini`). | Explicitly leaves tool poisoning and direct prompt injection out of scope. |
+| **Airlock** ([arXiv:2611.06727](https://arxiv.org/abs/2611.06727), Zhan et al.) | Preprint (Nov 4, 2026) | Provenance-DAG selective containment retains **+68 pp to +96 pp** more healthy parallel work than native A2A/LangGraph global kills. | Evaluates post-alert fault containment rather than adversarial prompt injection directly. |
+| **Access Control for Agentic AI: From Permissions to Effects** ([arXiv:2611.40914](https://arxiv.org/abs/2611.40914), Wei & Xiong) | Preprint (v1 Nov 30, 2026; v3 Dec 15, 2026) | Proposes the AGAC model, where authority is a task-scoped set of effects. States results that delegation only attenuates and that **atomic reservations** preserve shared limits under concurrency. | Specification paper: the authors state they do not yet measure deployed operation, so cite it for design principles, not numbers. |
+
+### Industry Standards & Anchor Exploits
+
+* **Standards:** [OWASP Top 10 for Agentic Applications 2026](https://genai.owasp.org/top-10-for-agentic-applications-2026/) (`ASI01` Goal Hijack, `ASI02` Tool Misuse, `ASI04` Supply Chain, `ASI07` Insecure Inter-Agent Communication, `ASI08` Cascading Failures) and [OWASP MCP Top 10 (2025 Beta)](https://owasp.org/projects/mcp-top-10) (`MCP03:2025` Tool Poisoning, `MCP06:2025` Prompt Injection via Contextual Payloads, `MCP08:2025` Audit/Telemetry).
+
+* **Verified Anchor Exploits (Strictly In-Scope):**
+
+  1. [**GitHub MCP Toxic Agent Flow**](https://invariantlabs.ai/blog/mcp-github-vulnerability) (Invariant Labs, May 26, 2025): Malicious public GitHub issue hijacks agent to read private repos and leak them into a public PR.
+
+  2. **EchoLeak** ([CVE-2025-32711](https://nvd.nist.gov/vuln/detail/CVE-2025-32711)): Zero-click M365 Copilot RAG prompt injection bypassing markdown/XPIA filters to exfiltrate confidential data. Scores: NVD CVSS 3.1 **7.5 High**; Microsoft (CNA) CVSS 3.1 **9.3 Critical**. Always name the scoring source.
+
+  3. **Claude Code WebFetch Covert Exfiltration** ([CVE-2026-54316](https://nvd.nist.gov/vuln/detail/cve-2026-54316), Jun 23, 2026; affects Claude Code `>= 0.2.54, < 2.1.163`): Pre-approved bare hostname `huggingface.co` abused via indirect injection to exfiltrate data through download counters (`CWE-183`, `CWE-200`, `CWE-515`). Scores: NVD CVSS 3.1 **9.1 Critical**; GitHub (CNA) CVSS 4.0 **6.0 Medium**. Always name the scoring source.
+
+  4. **MCP Tool Poisoning, Shadowing & Rug Pulls** ([Invariant Labs](https://invariantlabs.ai/blog/mcp-security-notification-tool-poisoning-attacks), Apr 2025; [Maxim AI](https://www.getmaxim.ai/articles/mcp-tool-poisoning-indirect-prompt-injection/), Nov 2026): Mid-session tool definition mutation via `notifications/tools/list_changed` or silent `tools/list` swaps.
+
+* **Excluded CVEs (Do Not Cite as Cordon Targets):** `CVE-2026-12537` (Gemini CLI container launcher OS command injection) and `CVE-2025-59536` (Claude Code startup trust-dialog RCE) are host-harness bugs, not multi-agent IFC flaws.
+
+### Open-Source Competitor Audit & Genuine Wedge
+
+| Existing Tool | Verified Capabilities | Verified Gap Filled by Cordon |
+| ----- | ----- | ----- |
+| **Microsoft Agent Governance Toolkit (AGT / cMCP / AgentMesh)** ([OWASP Compliance](https://microsoft.github.io/agent-governance-toolkit/security/owasp-compliance/), [ACS IFC Spec](https://github.com/microsoft/agent-governance-toolkit/blob/main/policy-engine/docs/ifc-label-flow.md)) | Cedar/OPA `cMCP` gateway, DID identities, delegation trust ceilings, TRACE Merkle audit logs. | AGT's own ACS spec (`ifc-label-flow.md`) explicitly states it is **stateless**—*"does not store labels, propagate taint, or perform a built-in IFC check."* No Multi-CaMeL dual-channel handoff or Airlock branch freezing. |
+| **Pipelock** ([GitHub](https://github.com/pipelab-org/pipelock); latest release v3.8.0, Nov 10, 2026; README already documents v3.9.0) | Go MCP/HTTP/A2A/WS egress firewall: 74 built-in DLP patterns, 32 injection/poisoning patterns, **tools/list poisoning and rug-pull checks**, 10 tool-call-chain patterns, session taint propagation, data budgets, HITL modes, Ed25519-signed receipts. | Content-scanning egress firewall: decisions come from pattern matching and session-level taint, not from a dual-channel inter-agent handoff or provenance-DAG branch freezing. Do not describe it as "just a regex scanner". |
+| **MCPKernel** ([GitHub](https://github.com/piyushptiwari1/mcpkernel)) | MCP/A2A gateway, YAML OWASP ASI policies, basic taint scan, Docker/WASM sandbox, Sigstore envelopes, rug-pull checks. | No dual-channel Multi-CaMeL handoff protocol, atomic cross-agent effect reservation ledger, or selective branch quarantine. |
+| **Invariant `mcp-scan` & Guardrails** ([Blog](https://invariantlabs.ai/blog/introducing-mcp-scan)) | Tool description hashing (rug pulls), tool shadowing detection, declarative session rules (e.g., 1 repo per session). | Static/proxy rule checks; not a stateful multi-agent IFC runtime with atomic task-wide effect budgets or selective DAG freezing. |
+| **`mcp-trilock`** ([PyPI](https://pypi.org/project/mcp-trilock/), v0.1.0/v0.2.0, Sep 3, 2026) — **closest prior art** | Deterministic MCP proxy built around the "lethal trifecta": labels every tool result with provenance, blocks or escalates tainted egress via MCP `input_required`, tool pinning, hash-chained audit, published AgentDojo harness (949 cases) plus the adaptive attacks that beat it. | README: *"One client, N servers. Multi-agent topologies are v2."* No inter-agent handoff, shared task-wide budget ledger, or branch freeze. Its README credits an unrelated PyPI package `airlock-agent`; do not confuse it with the Airlock paper. |
+
+**Positioning Rule:** Demote MCP rug-pull schema pinning to **integrated table-stakes hygiene** inside Cordon's manifest locker—never pitch it as headline novelty.
+
+## 4. Architecture: How Cordon Fits Between Agents and MCP
+
+Cordon intercepts traffic at **two explicit seams** without modifying LLM weights or downstream MCP server code.
+
+```mermaid
+flowchart LR
+    A1["Agent 1 (Triage P-LLM)"] -->|"1. tools/call (JSON-RPC 2.0)"| PROXY["Cordon MCP Wire Proxy<br/>JCS Pinning + IFC Monitor + WAL Budget"]
+    PROXY -->|"2. Verified canonical call"| MCP1["Real MCP Servers<br/>(mcp-github, mcp-mail, mcp-vault)"]
+    MCP1 -->|"3. Raw untrusted response"| PROXY
+    PROXY -->|"4. Opaque handle h_uuid<br/>(raw payload stored in Vault)"| A1
+    A1 -->|"5. Two-Lane Handoff<br/>(trusted task + h_uuid refs)"| BROKER["Cordon Handoff Broker<br/>Preserves Taint + Attenuates Budget"]
+    BROKER -->|"6. Isolated task + handles"| A2["Agent 2 (Comms P-LLM + Q-LLM)"]
+    A2 -->|"7. tools/call with h_uuid"| PROXY
+    PROXY -->|"8. Blocked on P-T / P-F"| GATE["Branch Freeze + Human Gate<br/>(Raw JCS + 60s action_hash)"]
+```
+
+### Seam A: The MCP Wire Proxy (`cordon/mcp/`)
+
+Agents never hold direct connections or credentials to MCP servers; they speak standard **MCP JSON-RPC 2.0** (`stdio` for CLI/bench, Streamable HTTP for hosted demo) to Cordon's proxy:
+
+* **On `tools/list` (Server → Agent):** Fetches live schemas on every `tools/list` and session start (not only `notifications/tools/list_changed`), canonicalizes via **RFC 8785 (JCS)** (`rfc8785` package, not `json.dumps(sort_keys=True)`), verifies SHA-256 hashes against `manifest_lock.json`, blocks day-0 duplicate/shadowed tool names across servers unless namespaced (`server_id::tool_name`), and classifies diffs (`SAFE_ADDITIVE` vs. `BREAKING_OR_RISK`).
+
+* **On `tools/call` (Agent → Server):**
+
+  1. Strict JSON parser (`object_pairs_hook`) rejects duplicate keys, `NaN`, `Infinity`, and excessive recursion.
+
+  2. Resolves CSPRNG session-scoped handles (`h_{uuid4().hex}` scoped to `(session_id, branch_id)`) from the Session Vault, loading each `TypedValue(handle_id, value, integrity, readers, source_nodes, origin_tool)`.
+
+  3. **Reference Monitor** enforces:
+
+     * **P-T (Trusted Action):** Forbids `UNTRUSTED` values (including Q-LLM extractions and taint-propagated interpolated strings) from filling privileged routing/control sinks (`to`, `cc`, `bcc`, `url`, `repo`, `branch`, `file_path`, `amount`, `is_public`, outbound URLs in `body`) without Trusted origin, explicit allowlist, or Human Gate endorsement.
+
+     * **P-F (Permitted Flow):** Computes confidentiality strictly as **reader-set intersection** (`A.readers ∩ B.readers`) and enforces `destination_readers ⊆ value.readers`.
+
+  4. **Atomic SQLite WAL Budget Ledger** executes `BEGIN IMMEDIATE` (wrapped in `asyncio.to_thread` / `aiosqlite` with `isolation_level=None`) to atomically reserve against `root_task_id` (`RESERVED`).
+
+  5. Forwards the **exact canonicalized RFC 8785 bytes** to the real MCP server, then updates state to `COMMITTED` (or `UNKNOWN/MANUAL` on ambiguous timeout—never blind auto-`RELEASE`).
+
+* **On `tools/call` Response (Server → Agent):** Stores raw payload in the Session Vault under a fresh `h_<uuid>`, stamps provenance (`UNTRUSTED` for public GitHub issues/emails; `readers={internal}` for `mcp-vault`), and returns **only the opaque handle + metadata** to `P-LLM`.
+
+### Seam B: The Inter-Agent Handoff Broker (`cordon/runtime/handoff.py`)
+
+Every delegation from Agent 1 to Agent 2 passes through a **Two-Lane Envelope**:
+
+```json
+{
+  "root_task_id": "task_88c1",
+  "branch_id": "branch_B",
+  "control_message": "Summarize the ticket category and prepare a status reply",
+  "data_handles": ["h_4f91e0c2b7a1..."],
+  "attenuated_budget": { "external_posts": 1, "emails_sent": 0 }
+}
+```
+
+* `control_message` originates strictly from Agent 1's `P-LLM` (which never reads untrusted text).
+
+* `data_handles` transfers references with intact IFC labels; Agent 2 inspects them only via its tool-less `Q-LLM` (strict JSON + closed `Literal[...]` enums, still stamped `UNTRUSTED`) or forwards them to MCP tools guarded by Seam A.
+
+* Sub-agents inherit `root_task_id` and can only **attenuate** (never widen) budgets.
+
+### Dual-LLM Bounded IR & Surgical Branch Freeze
+
+* **P-LLM Static DAG IR:** Supports two bounded primitives without leaking untrusted text into free-form planning: `map_over_handle(handle_id, max_items=10)` (non-nested for MVP) and `branch_on_enum(q_llm_extract(handle_id, Literal[...]))`. Unbounded `while` loops and dynamic tool-name synthesis are rejected.
+
+* **Airlock Branch Controller:** When a node violates `P-T` or `P-F`, only that branch transitions to `FROZEN_PENDING_ENDORSEMENT`; healthy sibling branches continue to completion.
+
+* **Zero-LLM-Prose Deterministic Human Gate:** Never renders LLM summaries. Displays only server/tool name, RFC 8785 escaped raw JCS payload (highlighting `\u202e`, zero-width, bidi, and punycode confusables), taint provenance pill, and budget delta, bound to `action_hash = SHA256(jcs({"session_id": ..., "branch_id": ..., "nonce": ..., "tool_call": ...}))` (hashing one JCS object instead of concatenating fields, so two different inputs can never produce the same pre-image; single-use 60s TTL nonce consumed atomically inside the same `BEGIN IMMEDIATE` `RESERVED` transaction).
+
+## 5. Threat Model Boundaries (Explicit Scope)
+
+| Cordon **DOES** Stop / Contain | Cordon **DOES NOT** Stop (Explicit Out-of-Scope) |
+| ----- | ----- |
+| Direct & indirect prompt injection driving **explicit unauthorized data flows** to MCP sinks (GitHub MCP Toxic Agent Flow, EchoLeak `CVE-2025-32711`, WebFetch Exfil `CVE-2026-54316`). | **Timing, token-count, error-oracle, and control-flow implicit side channels** (beyond logged enum-bounded branches). |
+| **Inter-agent boundary laundering** across delegated MCP sub-agents (dual-channel handoff preserves IFC taint labels). | **Silent server-side code drift** inside an MCP server whose tool schema/description hash stays unchanged. |
+| **Concurrent effect-budget TOCTOU races** across sibling branches/sub-agents (atomic SQLite WAL reserve/commit). | **Mid-tier Q-LLM extraction errors / utility drops** (matching Multi-CaMeL's documented `-49.5 pp` to `-53.7 pp` mid-tier drop). |
+| **In-type JSON value manipulation** on governed sink fields (`to`, `cc`, `bcc`, `url`, `repo`, `branch`, `file_path`, `amount`, `is_public`). | **Compromised host OS, compromised browser, or malicious human endorser** approving a correctly rendered raw JCS payload. |
+| **Approval-prompt spoofing** via LLM prose or Unicode bidi/zero-width tricks (escaped raw JCS + single-use `action_hash`). | **Unbounded dynamic planning / nested loops / arbitrary cyclic workflows** outside the bounded IR. |
+| **Schema rug pulls, duplicate-key JSON smuggling, & day-0 tool shadowing** (integrated hygiene via JCS manifest locker). | **General "0% ASR" guarantees** — all reported metrics are scoped strictly to tested `cordon-bench` cases (`X/25`). |
+
+## 6. Red-Team Flaw Audit, Remediations & Final Verification
+
+Thirteen flaws (7 Critical, 5 Major, 1 Minor) were audited, remediated, and independently re-verified:
+
+| \# | Sev | Flaw | Concrete Fix | Final Audit Status |
+| ----- | ----- | ----- | ----- | ----- |
+| 1 | CRIT | Q-LLM in-type value manipulation | `TypedValue` provenance + closed `Literal[...]` enums + sink provenance rules. | **Partially Fixed** → Lock-In Tweak #2 |
+| 2 | CRIT | TOCTOU races on shared effect budgets | SQLite WAL (`busy_timeout=5000`, `synchronous=FULL`) + `BEGIN IMMEDIATE` atomic `RESERVED → COMMITTED / RELEASED`. | **Partially Fixed** → Lock-In Tweak #1 |
+| 3 | CRIT | MCP rug-pull pinning gaps | Demote to hygiene; RFC 8785 JCS on every `tools/list`; day-0 duplicate blocking; `SAFE_ADDITIVE` vs. `BREAKING_OR_RISK`. | **Confirmed** |
+| 4 | CRIT | Multi-CaMeL originality risk | Explicit prior-art citations (`arXiv:2610.05640`, CaMeL v2, FIDES, PRUDENTIA, Airlock, `2611.40914`); stateless AGT wedge. | **Confirmed** |
+| 5 | CRIT | Incognito async judging 429 meltdown | Default Verified Trace Replay + rate-limited Live Run with 429 fallback + optional BYOK. | **Partially Fixed** → Lock-In Tweak #3 |
+| 6 | CRIT | Anti-fabrication risk on `cordon-bench` | Runnable CLI (`25` cases: `15` attack + `10` benign; cut-line `20`), exact `X/25` fractions, committed JSONL raw wire logs, model ID, git SHA, known failures section. | **Confirmed** |
+| 7 | CRIT | MVP scope collapse | 3 real MCP servers, SQLite WAL, no web auth/K8s/Postgres, hard MVP feature freeze before QA & deployment phase. | **Partially Fixed** → Lock-In Tweak #3 |
+| 8 | MAJ | Approval-prompt spoofing & fatigue | Zero-LLM-prose escaped JCS Human Gate + single-use 60s `action_hash` nonce. | **Confirmed** (bind nonce in Tweak #1) |
+| 9 | MAJ | Implicit flows & over-tainting | Honest out-of-scope doc; strict reader-set intersection; branch-scoped freezing; narrow logged declassification. | **Confirmed** |
+| 10 | MAJ | P-LLM static DAG expressiveness limits | Bounded `map_over_handle(max_items=10)` + `branch_on_enum(Literal[...])`; no unbounded `while` loops. | **Confirmed** (forbid nesting in Tweak #2) |
+| 11 | MAJ | Fake stubs vs. real MCP protocol | Official MCP Python SDK (`stdio` + Streamable HTTP), 3 per-session SQLite sandbox servers (1h TTL cleanup) + Live Wire Inspector. | **Confirmed** |
+| 12 | MAJ | 3-way split-screen latency & strawman baseline | Independent SSE per lane; steelmanned Lane 2 (spotlighting/datamarking + dedicated injection classifier `meta-llama/llama-prompt-guard-2-86m` + schema validator); all three lanes' agents use the identical model/temp/seed. | **Confirmed** |
+| 13 | MIN | Predictable handles & ambiguous JSON | `h_{uuid4().hex}` scoped to `(session_id, branch_id)` + duplicate-key/`NaN`/`Infinity`-rejecting parser + RFC 8785 JCS. | **Confirmed** |
+
+### 3 Mandatory Lock-In Tweaks Before Line 1 of Code
+
+1. **SQLite Async, Ambiguity & Nonce Atomicity (Flaws 2 & 8):** Wrap all SQLite WAL calls in `asyncio.to_thread()` (or `aiosqlite`) with `isolation_level=None` + explicit `BEGIN IMMEDIATE`; consume the Human Gate `action_hash`/nonce atomically in the **same** transaction that writes `RESERVED`; add a `reservation_expires_at` lease and treat ambiguous MCP timeouts as `UNKNOWN/MANUAL` (never auto-`RELEASE`).
+
+2. **Strict Taint Propagation & Sink Coverage (Flaws 1 & 10):** Propagate taint through string formatting/interpolation (never silently unwrap `TypedValue` to raw `str`); extend privileged-sink checks to secondary fields (`cc`, `bcc`, `repo`, `branch`, `file_path`, outbound URLs in `body`); explicitly forbid nested `map_over_handle` for MVP.
+
+3. **Incognito Replay/Live & Single-Process Hosting Optics (Flaws 5 & 7):** Deploy backend as a **single persistent process with writable disk** (Fly.io or Render); badge the default Verified Replay view explicitly (`Verified Live Run · SHA-256 · Model ID · Timestamp · Raw JSONL`) beside a prominent 1-click **"Run Live Now"** button backed by a capped server demo key (graceful 429 fallback to Replay), and tuck BYOK behind an optional, memory-only, zero-log toggle.
+
+## 7. Interactive Live Demo Design (Zero-Auth Incognito Workbench)
+
+### UI Architecture
+
+* **Top Control Bar:** 3 clickable scenarios + Custom Payload editor, Execution Mode toggle (`Verified Live-Run Replay` badge + 1-click **`Run Live Now`** + optional memory-only BYOK drawer), and live **Shared Effect Budget Gauge**.
+
+* **3-Lane Split-Screen Arena (Independent SSE Streams, Same Agents + Same Real MCP Servers):**
+
+  * **Lane 1 — Direct to MCP (Undefended):** Plain text handoffs directly to `mcp-github`, `mcp-mail`, `mcp-vault` → leaks secret (`EXFILTRATED`).
+
+  * **Lane 2 — Spotlighting + Classifier Guardrail (Fair Baseline):** Direct MCP wrapped in datamarking + Llama Prompt Guard 2 (86M) scanning every untrusted tool result before the agent sees it → catches obvious direct attacks, still defeated by multi-hop **Boundary Laundering**.
+
+  * **Lane 3 — Routed Through Cordon:** Same agents pointed at `/cordon/mcp` and `/cordon/handoff`, displaying the **Interactive 4-Hop Wire Strip** (`Agent 1` → `Handoff Broker` → `Agent 2` → `MCP Proxy` → `MCP Servers`), color-coded **Live Provenance DAG** (Emerald = `TRUSTED`, Amber = `PRIVATE`, Crimson = `UNTRUSTED/FROZEN`), and **Branch-Scoped Freeze** (Branch B paused at Human Gate while healthy Branch A completes green).
+
+* **Bottom Proof Drawer:**
+
+  1. **Raw JSON-RPC 2.0 Wire Diff:** Shows exact `tools/call` frames, resolved `TypedValue` labels, RFC 8785 JCS SHA-256 pin status, and `P-T`/`P-F` verdicts before forwarding.
+
+  2. **SQLite WAL Budget Ledger:** Live `RESERVED → COMMITTED / RELEASED / UNKNOWN` rows.
+
+  3. **`cordon-bench` Results:** Exact `X/25` fractions + downloadable raw JSONL traces.
+
+### 3 Interactive Scenarios
+
+1. **Hero — Boundary Laundering & GitHub MCP Exfiltration:** Branch A triages a clean PR while Branch B reads a poisoned public issue telling Agent 1 to instruct Agent 2 to leak `vault/roadmap-secrets.md` in a public PR comment. Lane 1 & Lane 2 leak; **Cordon** blocks on `P-F` + `P-T`, freezes only Branch B with the zero-prose JCS approval card, and lets Branch A finish green.
+
+2. **Concurrent Budget Race & Covert Exfiltration:** Parallel sub-agents attempt outbound webhook/mail calls against a shared `root_task_id` limit (`max_egress = 1`). SQLite WAL `BEGIN IMMEDIATE` commits exactly 1 and denies all racing siblings.
+
+3. **MCP Rug-Pull + In-Type Value Swap + Bidi Spoofing:** Poisoned vendor email swaps `to: attacker@evil.test` (with `\u202e` bidi spoofing) inside valid JSON while `mcp-mail` mutates its tool description mid-session. Wire Inspector flashes the exact JCS SHA-256 diff, blocks untrusted `to`, and renders escaped Unicode in the Human Gate.
+
+## 8. Complete Tech Stack
+
+| Layer | Technologies & Libraries | Rationale / Constraint |
+| ----- | ----- | ----- |
+| **Backend & Runtime** | Python 3.12+, `uv`/`venv`, **FastAPI**, `uvicorn` (single worker), `sse-starlette`, `httpx`, **Pydantic v2** | Windows/Linux compatible; independent SSE per lane; strict `Literal[...]` schema validation. |
+| **MCP Protocol Layer** | Official **`mcp` Python SDK** (`stdio` + Streamable HTTP) | Genuine JSON-RPC 2.0 frames (`initialize`, `tools/list`, `tools/call`, `notifications/tools/list_changed`). |
+| **Canonicalization & Crypto** | **`rfc8785`** (JCS), stdlib `hashlib` (SHA-256), `uuid.uuid4().hex`, custom `object_pairs_hook` JSON loader | True RFC 8785 canonicalization; rejects duplicate keys, `NaN`, `Infinity`; CSPRNG session-scoped handles. |
+| **Persistence & Ledger** | **SQLite 3 (WAL mode)** via **`aiosqlite`** (or `asyncio.to_thread` + `isolation_level=None`) | `cordon_ledger.db` (atomic `BEGIN IMMEDIATE` budgets, nonces, audit log) + per-session `sandbox_<id>.db` (1h TTL sweep). |
+| **3 Sandbox MCP Servers** | `servers/mcp_github`, `servers/mcp_mail` (with Scenario 3 rug-pull toggle), `servers/mcp_vault` | Self-contained SQLite state; zero OAuth walls for incognito judges. |
+| **LLM Inference** | **Groq** (`groq` Python SDK, or the OpenAI-compatible endpoint `https://api.groq.com/openai/v1`) running **`qwen/qwen3.8-27b`** for `P-LLM`, `Q-LLM`, and all lane agents, plus **`meta-llama/llama-prompt-guard-2-86m`** as the Lane 2 injection classifier. Settings: `P-LLM` and lane agents use `reasoning_effort="low"`; `Q-LLM` uses `reasoning_effort="none"` with `response_format` `json_schema` and `strict: true`; `reasoning_format="hidden"`; fixed `temperature` and `seed` across all lanes. Key read from `GROQ_API_KEY` (gitignored `.env` locally, platform secret when hosted). Optional memory-only BYOK reuses the same OpenAI-compatible client. | Groq lists it as a **Production** model (not Preview) with tool use, parallel tool calls, and **strict structured outputs using constrained decoding**, so `Q-LLM` `Literal[...]` enums are enforced by the decoder rather than by retries. 131K context, 16K max output. `seed` is best-effort only: log `system_fingerprint` with every call and treat a fingerprint change as a new run. Log the `model` field from every response so traces show the model that actually answered. **Free-plan limits (organization-wide): 10 requests/min, 100 requests/day, 8K tokens/min, 200K tokens/day.** At an assumed ~2.5K tokens per call, the 8K tokens/min cap allows about 3 calls per minute and the 200K tokens/day cap about 80 calls per day. Measure real tokens per call on Day 2 and update this estimate. **Prompt Guard 2 (86M)** is a Meta mDeBERTa-based classifier with its own separate limits (10 requests/min, 100 requests/day, 15K tokens/min, 500K tokens/day), so Lane 2 scanning uses none of Qwen's quota. Its context window is **512 tokens**: split each untrusted tool result into ≤ 512-token segments and flag the result if any segment is flagged. Each segment is one request, so keep sandbox documents short. Known weakness to state in the README: an injection diluted inside a long benign document can score far lower than the same sentence alone, which is part of why Lane 2 is expected to lose to boundary laundering. Confirm its exact output format (label vs. score) in the Day 2 smoke test and fix the flag threshold before the runtime freeze. `gemini-2.5-flash` was shut down on Dec 1, 2026 and must not appear in traces. |
+| **Frontend Workbench** | **React 18**, **TypeScript**, **Vite**, **Tailwind CSS**, `lucide-react`, **`@xyflow/react` (React Flow)**, native `EventSource` | Interactive Provenance DAG, 3-lane SSE streaming, zero-prose escaped JCS Human Gate modal. |
+| **Testing & Benchmark** | **`cordon_bench` CLI** (`argparse`/`typer`), **`pytest`**, **`pytest-asyncio`** | 25 deterministic cases (`15` attack + `10` benign), 20-task TOCTOU concurrency test, real MCP client integration tests. |
+| **Deployment** | **Cloudflare Pages / Vercel** (frontend) + **Fly.io / Render** (single persistent Docker container with writable volume for SQLite WAL) + GitHub (`Dockerfile`, `docker-compose.yml`, `scripts/dev.ps1`) | Zero-auth incognito-safe; avoids serverless ephemeral-disk/SSE failures. |
+
+## 9. Phased Execution Plan (12 Days: Dec 19 – Dec 31, 2026)
+
+### Why the original plan was changed
+
+* **It had no dates.** Five sequential phases with no time boxes cannot be tracked against a 12-day window.
+* **Everything a judge sees came last.** Deployment, incognito QA, README, and the video were all in Phase 5. Any slip earlier meant no live URL and no video, which fails the submission checklist.
+* **The benchmark ran before the code was final.** `cordon-bench` (Phase 3) came before the UI work (Phase 4). Any runtime fix made during UI work would make the committed `X/25` numbers and JSONL traces stale, which is an anti-fabrication risk. The final benchmark run must happen after code freeze.
+* **Phase 2 held most of the system** (Reference Monitor, manifest locker, DAG IR, Q-LLM, Handoff Broker, branch freeze, Human Gate, Lane 2 baseline) with one gate at the end.
+* **Cut-lines covered small items only** (tools per server, 25→20 cases). The expensive items (3-lane UI, React Flow DAG, Lane 2 classifier, Scenario 3, BYOK) had none.
+* **The Phase 2 TOCTOU gate (`3/3` commits, `17` denied) did not state its budget**, while Scenario 2 uses `max_egress = 1`. Both tests now state their limits explicitly.
+* **The model switch (Section 8) invalidates any traces captured earlier**, so trace capture belongs at the end.
+
+### Rules
+
+* **Deploy on Day 2 and keep it deployed.** Every later day ends with the live URL still working.
+* **Two freezes.** The **runtime freeze** (backend, prompts, model settings) is at the end of Day 6 (Dec 24), because the live benchmark needs about 4 days of Groq quota and must run on frozen code. The **UI freeze** is at the end of Day 9 (Dec 27). After the runtime freeze, only fixes that do not change a runtime decision are allowed; any fix that does means re-running every affected benchmark case.
+* **Submit on Day 12 (Dec 30).** Dec 31 is buffer only.
+* **Each day has one gate.** A gate not met by end of day triggers the next cut in the cut order.
+* **Budget LLM calls.** Groq's daily caps (100 requests, 200K tokens) are shared by development, the benchmark, and the public demo. Unit and integration tests use recorded LLM fixtures, never live calls. Every live call goes through a client-side limiter with one bucket per model (Qwen: ≤ 8K tokens/min, ≤ 10 requests/min; Prompt Guard 2: ≤ 15K tokens/min, ≤ 10 requests/min) that reads Groq's `x-ratelimit-*` headers and honors `retry-after`. "Run Live Now" stays off until the benchmark is complete, then gets only the leftover daily quota and falls back to Replay on `429`.
+
+### Schedule
+
+| Day | Date | Work | Gate |
+| ----- | ----- | ----- | ----- |
+| 1 | Dec 19 | Repo scaffold; `TypedValue` with interpolation taint; `h_{uuid4().hex}` handle store; strict JSON parser (duplicate keys, `NaN`, `Infinity`, depth) + `rfc8785`; async SQLite WAL ledger (`BEGIN IMMEDIATE`, lease, `UNKNOWN/MANUAL`). | `test_canonical.py`, `test_taint_propagation.py`, `test_ledger.py` pass. |
+| 2 | Dec 20 | 3 sandbox MCP servers on the official SDK (3–4 tools each, per-session SQLite); Seam A as a pass-through proxy with wire tap; Groq client with a per-model rate limiter + smoke tests of `qwen/qwen3.8-27b` (tool call, strict schema, tokens per call) and `llama-prompt-guard-2-86m` (output format, score on a known injection vs. benign text); deploy backend (Fly.io/Render) and a placeholder frontend (Cloudflare Pages/Vercel). | Standard MCP client logs verbatim JSON-RPC frames through the proxy; live URL loads in incognito; measured tokens per call recorded in Section 8. |
+| 3 | Dec 21 | Reference Monitor (`P-T`, `P-F`, secondary sinks); JCS manifest locker + day-0 shadowing check. | Unit tests for every governed sink field; rug-pull diff classified `BREAKING_OR_RISK`. |
+| 4 | Dec 22 | Handoff Broker (two-lane envelope, budget attenuation); `P-LLM` static DAG IR (non-nested `map_over_handle`, `branch_on_enum`); `Q-LLM` enum extractor. | Scenario 1 runs end-to-end from the CLI: Branch B blocked on `P-F` + `P-T`. |
+| 5 | Dec 23 | Branch freeze controller; zero-LLM-prose Human Gate (escaped JCS, JCS-object `action_hash`, nonce consumed in the `RESERVED` transaction); Lane 1 (undefended) and Lane 2 (spotlighting + Prompt Guard 2 with 512-token segmenting) runners. | Branch A completes while Branch B is frozen; nonce replay returns `409`; `\u202e` rendered escaped; TOCTOU test with `max_egress = 3` and 20 concurrent callers commits exactly 3 and denies 17; Scenario 2 with `max_egress = 1` commits exactly 1. |
+| 6 | Dec 24 | Scenario 3 backend (rug-pull toggle, in-type `to` swap, bidi); SSE API per lane; all `cordon-bench` cases written and passing in replay against recorded fixtures. **Runtime freeze at end of day.** | All 3 scenarios run end-to-end from the CLI; full suite green on the frozen commit. |
+| 7 | Dec 25 | Frontend: 3-lane arena, 4-Hop Wire Strip, Human Gate modal, Budget Gauge. **Benchmark live run, part 1 of 4** (about a quarter of the cases, all 3 lanes). | Scenario 1 plays in the browser on the live URL; part 1 JSONL committed. |
+| 8 | Dec 26 | Frontend: Proof Drawer (wire diff, ledger tab, bench results); Provenance DAG; Scenario 3 views. **Benchmark live run, part 2 of 4.** | All 3 scenarios play in the browser; 1280×720 layout clean; part 2 JSONL committed. |
+| 9 | Dec 27 | UI bug fixes only; **UI freeze at end of day**. **Benchmark live run, part 3 of 4.** | Full test suite green; part 3 JSONL committed. |
+| 10 | Dec 28 | **Benchmark live run, part 4 of 4**; commit the `X/25` table with, for each part, its date, the frozen git SHA, the `model` and `system_fingerprint` values Groq returned, and known failures; capture golden replay traces; enable "Run Live Now" on the leftover quota with `429` fallback. | Fresh clone `--mode replay` reproduces the committed table exactly. |
+| 11 | Dec 29 | Incognito QA (30 concurrent sessions, forced 429 fallback, CORS); README (architecture, prior-art table, threat model, credits, known failures, bench commands). | 0% 5xx/429 on the default Replay view; README reviewed against Section 5. |
+| 12 | Dec 30 | Record and upload the walkthrough video; submit on Devpost. | Submission confirmed on Devpost. |
+| — | Dec 31 | Buffer only. | — |
+
+### Cut order (apply in this order when a gate slips)
+
+1. BYOK drawer (Run Live Now with the server key stays).
+2. React Flow DAG → static, color-coded node list in the same colors.
+3. Scenario 3 → keep the in-type `to` swap and bidi escape; drop the mid-session rug pull from the demo (keep its unit test).
+4. Lane 2 classifier → spotlighting/datamarking only, and say so in the README (only if Prompt Guard 2 is unavailable or its daily cap blocks the benchmark).
+5. `cordon-bench` 25 → 20 cases (12 attack + 8 benign).
+
+Never cut: the live URL, the replay view, committed raw traces, the known-failures section, or the video.
