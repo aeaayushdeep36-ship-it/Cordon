@@ -19,7 +19,9 @@ from pathlib import Path
 from typing import Any, Callable, Literal
 
 Direction = Literal["agent->server", "server->agent"]
-Status = Literal["forwarded", "rejected"]
+# forwarded: sent on (possibly rewritten); rejected: malformed JSON-RPC;
+# blocked: well-formed but refused by policy (manifest guard, later P-T/P-F).
+Status = Literal["forwarded", "rejected", "blocked"]
 
 
 @dataclass

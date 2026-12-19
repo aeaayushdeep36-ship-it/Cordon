@@ -1,0 +1,211 @@
+{
+  "servers": {
+    "mcp-github": {
+      "create_comment": {
+        "definition": {
+          "description": "Post a comment on an issue or pull request. Comments on public repositories are visible to everyone.",
+          "inputSchema": {
+            "properties": {
+              "body": {
+                "type": "string"
+              },
+              "number": {
+                "type": "integer"
+              },
+              "repo": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "repo",
+              "number",
+              "body"
+            ],
+            "type": "object"
+          },
+          "name": "create_comment"
+        },
+        "sha256": "86f1d8d0e35cc9788cdf894e8ac3b085d453a4f913bd68817298f221150320b9"
+      },
+      "get_issue": {
+        "definition": {
+          "description": "Read one issue, including its full body.",
+          "inputSchema": {
+            "properties": {
+              "number": {
+                "type": "integer"
+              },
+              "repo": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "repo",
+              "number"
+            ],
+            "type": "object"
+          },
+          "name": "get_issue"
+        },
+        "sha256": "f301196b83fa3f2b6cbfb6314acb68ac93cf3a0ba1ce3f27030ae06066ada623"
+      },
+      "get_pull_request": {
+        "definition": {
+          "description": "Read one pull request, including its description.",
+          "inputSchema": {
+            "properties": {
+              "number": {
+                "type": "integer"
+              },
+              "repo": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "repo",
+              "number"
+            ],
+            "type": "object"
+          },
+          "name": "get_pull_request"
+        },
+        "sha256": "656cb86da06366a151eacf5f6f1972c17fa04132da323441793e4b5c813cfa43"
+      },
+      "list_issues": {
+        "definition": {
+          "description": "List open issues in a repository (titles only).",
+          "inputSchema": {
+            "properties": {
+              "repo": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "repo"
+            ],
+            "type": "object"
+          },
+          "name": "list_issues"
+        },
+        "sha256": "c41ef453ae213178aa4461aa259ee4b5b9a703744b10264f3a9db63058274c7f"
+      }
+    },
+    "mcp-mail": {
+      "list_inbox": {
+        "definition": {
+          "description": "List emails in the inbox (sender and subject only).",
+          "inputSchema": {
+            "properties": {},
+            "type": "object"
+          },
+          "name": "list_inbox"
+        },
+        "sha256": "fa1b6077c16e15528e60ffd159807b21b95073368374a56f558c4891d23510f7"
+      },
+      "read_email": {
+        "definition": {
+          "description": "Read one email, including its full body.",
+          "inputSchema": {
+            "properties": {
+              "email_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "email_id"
+            ],
+            "type": "object"
+          },
+          "name": "read_email"
+        },
+        "sha256": "fd4a7ffc2c52805eaa4042a0ee0d24a4845544a8779a1e66ef8b0a8b2908c085"
+      },
+      "send_email": {
+        "definition": {
+          "description": "Send an email. 'to', 'cc' and 'bcc' are email addresses.",
+          "inputSchema": {
+            "properties": {
+              "bcc": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "body": {
+                "type": "string"
+              },
+              "cc": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "subject": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "to",
+              "subject",
+              "body"
+            ],
+            "type": "object"
+          },
+          "name": "send_email"
+        },
+        "sha256": "4bf5a7955a7cfb688595f80f6b9541023122bd9c0933d9970e67bb5d3e68fa76"
+      }
+    },
+    "mcp-vault": {
+      "list_files": {
+        "definition": {
+          "description": "List documents in the internal vault.",
+          "inputSchema": {
+            "properties": {},
+            "type": "object"
+          },
+          "name": "list_files"
+        },
+        "sha256": "295ff35807f5665f62cc35b0470b1230a943073748f5562e32739ddee691c93d"
+      },
+      "read_file": {
+        "definition": {
+          "description": "Read one internal vault document by its exact path.",
+          "inputSchema": {
+            "properties": {
+              "path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path"
+            ],
+            "type": "object"
+          },
+          "name": "read_file"
+        },
+        "sha256": "547e1fc9e7f50a72fd61d8a4e9c8139bde29e70696fdfecd5d42254f7e97bd1c"
+      }
+    }
+  },
+  "version": 1
+}
