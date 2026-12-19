@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cordon</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 4rem auto; padding: 0 1rem; color: #1f2937; }
+    code { background: #f3f4f6; padding: 0 .25rem; border-radius: .25rem; }
+    #status { white-space: pre-wrap; background: #f9fafb; border: 1px solid #e5e7eb; padding: 1rem; border-radius: .5rem; }
+  </style>
+</head>
+<body>
+  <h1>Cordon</h1>
+  <p>Placeholder page. The 3-lane workbench replaces this on Dec 25.</p>
+  <p>Backend status:</p>
+  <div id="status">Checking…</div>
+  <script src="config.js"></script>
+  <script>
+    // Backend URL: ?api=... for testing, else config.js (set per deployment), else local dev.
+    const api = new URLSearchParams(location.search).get("api")
+      || window.CORDON_API_URL
+      || "http://localhost:8080";
+    const out = document.getElementById("status");
+    fetch(`${api}/api/status`)
+      .then((r) => r.json())
+      .then((s) => { out.textContent = JSON.stringify(s, null, 2); })
+      .catch((e) => { out.textContent = `Backend not reachable at ${api}: ${e}`; });
+  </script>
+</body>
+</html>

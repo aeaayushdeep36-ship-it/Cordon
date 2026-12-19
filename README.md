@@ -6,7 +6,7 @@ The full design is in [`cordon_project_spec.md`](cordon_project_spec.md).
 
 ## Status
 
-Work in progress for the Zyrelyx Global AI Hackathon (Dec 2026). Done so far:
+Work in progress for the Zyrelyx Global AI Hackathon (Dec 2026).
 
 | Module | What it does |
 | --- | --- |
@@ -14,6 +14,10 @@ Work in progress for the Zyrelyx Global AI Hackathon (Dec 2026). Done so far:
 | `cordon/core/labels.py` | `TypedValue` with integrity, reader set, and provenance. Labels propagate through `tformat()` and `concat()`; f-strings, `str()`, and `%` on a `TypedValue` raise instead of silently dropping the label. |
 | `cordon/core/handles.py` | Opaque `h_<32 hex>` handles from a CSPRNG, scoped to `(session_id, branch_id)`. |
 | `cordon/core/ledger.py` | SQLite WAL effect ledger. Reservations run under `BEGIN IMMEDIATE`; ambiguous outcomes and expired leases go to `UNKNOWN` and keep counting; Human Gate nonces are single-use and consumed in the same transaction as the reservation. |
+| `servers/mcp_github`, `mcp_mail`, `mcp_vault` | Sandbox MCP servers on the official MCP Python SDK (v2), stdio or Streamable HTTP, one SQLite file per session. They contain the planted attacks for the demo scenarios. |
+| `cordon/mcp/relay.py` | Seam A, Day 2 version: a stdio proxy that strictly parses every frame in both directions, rejects malformed ones, forwards RFC 8785 canonical bytes, and records every frame in a JSONL wire tap. Policy checks arrive on Day 3. |
+| `cordon/llm/` | Groq client with a per-model rate limiter for the free plan (requests and tokens per minute and per day), honoring Groq's rate-limit headers and `retry-after`. |
+| `cordon/api/app.py` | Backend skeleton (`/healthz`, `/api/status`) and the hourly sandbox cleanup. |
 
 ## Development
 
@@ -27,12 +31,69 @@ python -m venv .venv
 
 On Linux/macOS use `.venv/bin/python` instead.
 
-Secrets go in a local `.env` (see `.env.example`), never in the repository.
+### Groq API key
+
+Create a file named `.env` in the repository root (next to `pyproject.toml`) containing:
+
+```
+GROQ_API_KEY=gsk_...
+```
+
+`.env` is gitignored. A real `GROQ_API_KEY` environment variable takes precedence over the file. Tests never call the live API.
+
+Then run the smoke test (4 requests):
+
+```powershell
+.\.venv\Scripts\python scripts\smoke_groq.py
+```
+
+It prints tokens per call for each model and writes a report to `artifacts/smoke/`.
+
+### Live deployment (Render Free)
+
+- Frontend: https://cordon-web.onrender.com
+- Backend: https://cordon-backend-u5l4.onrender.com (`/healthz`, `/api/status`)
+
+The free backend sleeps after 15 minutes without traffic, and the first request after that takes about a minute. Pushing does not deploy; after pushing, run:
+
+```powershell
+.\scripts\deploy_render.ps1
+```
+
+This needs the [Render CLI](https://render.com/docs/cli), logged in with `render login`.
+
+### Running the pieces by hand
+
+```powershell
+# A sandbox server over stdio (what agents normally talk to through the relay)
+.\.venv\Scripts\python -m servers.mcp_github --db .cordon_data\gh.db
+
+# The same server over Streamable HTTP
+.\.venv\Scripts\python -m servers.mcp_vault --db .cordon_data\vault.db --transport streamable-http --port 8000
+
+# The relay in front of a server, writing the wire tap
+.\.venv\Scripts\python -m cordon.mcp.relay --server-id mcp-github --tap .cordon_data\wire.jsonl -- `
+    .\.venv\Scripts\python -m servers.mcp_github --db .cordon_data\gh.db
+
+# The backend
+.\.venv\Scripts\python -m uvicorn cordon.api.app:app --port 8080
+```
+
+### Docker
+
+```powershell
+docker build --build-arg CORDON_GIT_SHA=$(git rev-parse --short HEAD) -t cordon-backend .
+docker run -p 8080:8080 -v cordon-data:/data -e GROQ_API_KEY cordon-backend
+```
 
 ## Third-party credits
 
+- [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) (MIT): MCP servers, client, and transports.
 - [`rfc8785`](https://github.com/trailofbits/rfc8785.py) by Trail of Bits (Apache-2.0): JSON Canonicalization Scheme.
+- [AnyIO](https://github.com/agronholm/anyio) (MIT), [HTTPX](https://github.com/encode/httpx) (BSD-3-Clause), [FastAPI](https://github.com/fastapi/fastapi) (MIT), [Uvicorn](https://github.com/encode/uvicorn) (BSD-3-Clause).
 - [`pytest`](https://pytest.org) (MIT) and [`pytest-asyncio`](https://github.com/pytest-dev/pytest-asyncio) (Apache-2.0): tests.
+- Models served by [Groq](https://groq.com): Qwen 3.8 27B (Alibaba Qwen team) and Llama Prompt Guard 2 86M (Meta).
+- Attack scenarios are modelled on public disclosures cited in the spec, including Invariant Labs' GitHub MCP "Toxic Agent Flow" and tool-poisoning research.
 - Python standard library `sqlite3`, `hashlib`, `uuid`, `secrets`.
 
 ## License

@@ -1,4 +1,4 @@
-# Python
+﻿# Python
 __pycache__/
 *.py[cod]
 *.egg-info/
@@ -14,6 +14,7 @@ dist/
 !.env.example
 
 # Runtime state
+.cordon_data/
 *.db
 *.db-wal
 *.db-shm
@@ -27,3 +28,7 @@ Thumbs.db
 
 # Frontend
 node_modules/
+
+# Generated per deployment by frontend/build.sh
+frontend/config.js
+frontend/dist/
