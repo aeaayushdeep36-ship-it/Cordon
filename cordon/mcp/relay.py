@@ -26,6 +26,8 @@ from anyio.abc import ByteReceiveStream
 from anyio.streams.buffered import BufferedByteReceiveStream
 
 from cordon.core.canonical import CanonicalJSONError, canonicalize, strict_loads
+from cordon.mcp.guard import ManifestGuard
+from cordon.mcp.manifest import ManifestLock
 from cordon.mcp.wiretap import WireTap
 
 MAX_FRAME_BYTES = 4 * 1024 * 1024
@@ -49,8 +51,9 @@ class Routed:
 class FrameProcessor:
     """Pure frame handling, separated from process I/O so it can be unit-tested."""
 
-    def __init__(self, tap: WireTap) -> None:
+    def __init__(self, tap: WireTap, guard: ManifestGuard | None = None) -> None:
         self.tap = tap
+        self.guard = guard
 
     def _validate(self, raw: bytes) -> tuple[Any, str | None]:
         if len(raw) > MAX_FRAME_BYTES:
@@ -70,6 +73,16 @@ class FrameProcessor:
             code = PARSE_ERROR if message is None else INVALID_REQUEST
             jsonrpc_id = message.get("id") if isinstance(message, dict) else None
             return Routed(reply=_error_frame(code, f"Cordon rejected frame: {error}", jsonrpc_id))
+        if self.guard is not None:
+            decision = self.guard.on_agent(message)
+            if decision.reply is not None:
+                reply = canonicalize(decision.reply) + b"\n"
+                self.tap.record(
+                    "agent->server", raw, status="blocked", message=message, error=decision.reason,
+                    reply=decision.reply,
+                )
+                return Routed(reply=reply)
+            message = decision.message
         forwarded = canonicalize(message) + b"\n"
         self.tap.record("agent->server", raw, status="forwarded", message=message, forwarded=forwarded)
         return Routed(forward=forwarded)
@@ -81,8 +94,14 @@ class FrameProcessor:
             # response, the agent's request times out, which is the safe outcome.
             self.tap.record("server->agent", raw, status="rejected", message=message, error=error)
             return Routed()
+        extra: dict[str, Any] = {}
+        if self.guard is not None:
+            decision = self.guard.on_server(message)
+            message = decision.message
+            if decision.report is not None:
+                extra["manifest"] = decision.report.summary()
         forwarded = canonicalize(message) + b"\n"
-        self.tap.record("server->agent", raw, status="forwarded", message=message, forwarded=forwarded)
+        self.tap.record("server->agent", raw, status="forwarded", message=message, forwarded=forwarded, **extra)
         return Routed(forward=forwarded)
 
 
@@ -130,12 +149,13 @@ async def run_stdio_relay(
     *,
     agent_in: BinaryIO | None = None,
     agent_out: BinaryIO | None = None,
+    guard: ManifestGuard | None = None,
 ) -> int:
     agent_in = agent_in or sys.stdin.buffer
     agent_out = agent_out or sys.stdout.buffer
     out = anyio.wrap_file(agent_out)
     out_lock = anyio.Lock()
-    processor = FrameProcessor(tap)
+    processor = FrameProcessor(tap, guard)
 
     async def to_agent(data: bytes) -> None:
         async with out_lock:
@@ -189,12 +209,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--server-id", default="unknown")
     parser.add_argument("--session-id", default="default")
     parser.add_argument("--tap", default=None, help="JSONL file for the wire tap")
+    parser.add_argument(
+        "--manifest-lock",
+        default=None,
+        help="manifest_lock.json: verify tools/list against pinned definitions and block unapproved tools",
+    )
     args = parser.parse_args(argv[:split])
     upstream = argv[split + 1 :]
     if not upstream:
         parser.error("missing server command after --")
     tap = WireTap(args.tap, session_id=args.session_id, server_id=args.server_id)
-    return anyio.run(run_stdio_relay, upstream, tap)
+    guard = ManifestGuard(ManifestLock.load(args.manifest_lock), args.server_id) if args.manifest_lock else None
+    return anyio.run(lambda: run_stdio_relay(upstream, tap, guard=guard))
 
 
 if __name__ == "__main__":
