@@ -131,6 +131,15 @@ Agents never hold direct connections or credentials to MCP servers; they speak s
 
      * **P-F (Permitted Flow):** Computes confidentiality strictly as **reader-set intersection** (`A.readers ∩ B.readers`) and enforces `destination_readers ⊆ value.readers`.
 
+     * **Implementation decisions (Day 3, `cordon/policy/`):**
+       * **Reads are not P-T sinks.** An untrusted `repo` or `path` on a read tool only chooses *what* is read; the result is labelled and anything leaving is stopped by P-F at egress. Governing reads would block benign "open the issue the email mentions" tasks (Flaw 9, over-tainting). Reads have no destination readers, because the sandbox servers are the organisation's own infrastructure.
+       * **`number` on `create_comment` is not governed.** Choosing *which* item in an allowed repo gets a comment is low impact; what the comment contains is governed by P-F and the URL rule.
+       * **Allowlists live in the trusted `PolicyConfig`:** a company directory for `to`/`cc`/`bcc`, known repos (with their readers), and link hosts for untrusted bodies. `branch`, `file_path`, `amount`, `is_public` have no allowlist and need a trusted origin or the Human Gate.
+       * **Control fields reject bidi, zero-width, and tag characters and punycode hosts regardless of origin**; violation messages show them escaped.
+       * **Result labels:** GitHub issues/PRs and email are `UNTRUSTED`; vault documents are `TRUSTED` integrity with readers `{internal}`; private-repo content is `{internal}`; a result is never more readable than the call's inputs.
+       * **Unregistered tools fail closed:** governed argument names are checked, every string argument is URL-scanned, and the destination is public.
+       * **Manifest guard semantics:** tools are hidden unless pinned and unchanged; calls are refused until a `tools/list` has been verified and again after `notifications/tools/list_changed`; JSON-RPC batches are refused. Lock entries carry the pinned definition and are re-hashed on load, so a hand-edited lock is rejected.
+
   4. **Atomic SQLite WAL Budget Ledger** executes `BEGIN IMMEDIATE` (wrapped in `asyncio.to_thread` / `aiosqlite` with `isolation_level=None`) to atomically reserve against `root_task_id` (`RESERVED`).
 
   5. Forwards the **exact canonicalized RFC 8785 bytes** to the real MCP server, then updates state to `COMMITTED` (or `UNKNOWN/MANUAL` on ambiguous timeout—never blind auto-`RELEASE`).
