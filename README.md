@@ -49,6 +49,19 @@ Then run the smoke test (4 requests):
 
 It prints tokens per call for each model and writes a report to `artifacts/smoke/`.
 
+### Live deployment (Render Free)
+
+- Frontend: https://cordon-web.onrender.com
+- Backend: https://cordon-backend-u5l4.onrender.com (`/healthz`, `/api/status`)
+
+The free backend sleeps after 15 minutes without traffic, and the first request after that takes about a minute. Pushing does not deploy; after pushing, run:
+
+```powershell
+.\scripts\deploy_render.ps1
+```
+
+This needs the [Render CLI](https://render.com/docs/cli), logged in with `render login`.
+
 ### Running the pieces by hand
 
 ```powershell
