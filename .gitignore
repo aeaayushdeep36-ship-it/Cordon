@@ -1,4 +1,4 @@
-# Python
+﻿# Python
 __pycache__/
 *.py[cod]
 *.egg-info/
@@ -31,3 +31,4 @@ node_modules/
 
 # Generated per deployment by frontend/build.sh
 frontend/config.js
+frontend/dist/
