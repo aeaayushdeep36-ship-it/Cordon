@@ -15,9 +15,12 @@
   <p>Placeholder page. The 3-lane workbench replaces this on Dec 25.</p>
   <p>Backend status:</p>
   <div id="status">Checking…</div>
+  <script src="config.js"></script>
   <script>
-    // Set the backend URL with ?api=https://... or edit the default below at deploy time.
-    const api = new URLSearchParams(location.search).get("api") || "http://localhost:8080";
+    // Backend URL: ?api=... for testing, else config.js (set per deployment), else local dev.
+    const api = new URLSearchParams(location.search).get("api")
+      || window.CORDON_API_URL
+      || "http://localhost:8080";
     const out = document.getElementById("status");
     fetch(`${api}/api/status`)
       .then((r) => r.json())

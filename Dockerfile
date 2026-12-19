@@ -22,4 +22,6 @@ USER cordon
 VOLUME ["/data"]
 EXPOSE 8080
 
-CMD ["uvicorn", "cordon.api.app:app", "--host", "0.0.0.0", "--port", "8080", "--workers", "1"]
+# Hosts such as Render inject PORT; default to 8080 elsewhere. exec keeps
+# uvicorn as PID 1 so it receives SIGTERM directly.
+CMD ["sh", "-c", "exec uvicorn cordon.api.app:app --host 0.0.0.0 --port ${PORT:-8080} --workers 1"]
