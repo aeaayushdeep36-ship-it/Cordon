@@ -27,6 +27,13 @@ def _allowed_origins() -> list[str]:
     return [o.strip() for o in raw.split(",") if o.strip()]
 
 
+def _git_sha() -> str:
+    sha = os.environ.get("CORDON_GIT_SHA", "")
+    if not sha or sha == "unknown":
+        sha = os.environ.get("RENDER_GIT_COMMIT", "")
+    return sha[:12] or "unknown"
+
+
 async def _sweeper() -> None:
     while True:
         await asyncio.to_thread(sweep_sandboxes)
@@ -65,7 +72,8 @@ async def status() -> dict:
     return {
         "service": "cordon",
         "version": __version__,
-        "git_sha": os.environ.get("CORDON_GIT_SHA", "unknown"),
+        # Render sets RENDER_GIT_COMMIT at runtime; Docker builds elsewhere pass CORDON_GIT_SHA.
+        "git_sha": _git_sha(),
         "default_mode": "replay",
         "live_llm_configured": bool(os.environ.get("GROQ_API_KEY")),
         "models": {"agents": QWEN_MODEL, "lane2_classifier": PROMPT_GUARD_MODEL},
