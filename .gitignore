@@ -28,3 +28,6 @@ Thumbs.db
 
 # Frontend
 node_modules/
+
+# Generated per deployment by frontend/build.sh
+frontend/config.js
