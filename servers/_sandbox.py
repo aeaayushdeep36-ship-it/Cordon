@@ -11,14 +11,54 @@ import argparse
 import os
 import sqlite3
 import tempfile
+import threading
 import time
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterable
 
 from mcp.server.mcpserver import MCPServer
 
 
-def open_db(path: str | Path, schema: str, seed: Callable[[sqlite3.Connection], None]) -> sqlite3.Connection:
+class _Result:
+    """A fully read query result, safe to use after the connection lock is released."""
+
+    def __init__(self, rows: list[sqlite3.Row], lastrowid: int | None) -> None:
+        self._rows = rows
+        self.lastrowid = lastrowid
+
+    def fetchone(self) -> sqlite3.Row | None:
+        return self._rows[0] if self._rows else None
+
+    def fetchall(self) -> list[sqlite3.Row]:
+        return list(self._rows)
+
+    def __iter__(self):
+        return iter(self._rows)
+
+
+class LockedConnection:
+    """One SQLite connection shared by tool calls that the MCP SDK runs in worker threads.
+
+    Using a single connection from two threads at once raises ``sqlite3.InterfaceError``
+    (seen on Linux CI when two map branches called ``get_issue`` concurrently), so every
+    statement runs, and is fully read, under one lock.
+    """
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self._conn = conn
+        self._lock = threading.Lock()
+
+    def execute(self, sql: str, params: tuple | list = ()) -> _Result:
+        with self._lock:
+            cur = self._conn.execute(sql, params)
+            return _Result(cur.fetchall(), cur.lastrowid)
+
+    def executemany(self, sql: str, seq: Iterable) -> None:
+        with self._lock:
+            self._conn.executemany(sql, seq)
+
+
+def open_db(path: str | Path, schema: str, seed: Callable[[sqlite3.Connection], None]) -> LockedConnection:
     """Open (and on first use, create and seed) a sandbox database."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -34,7 +74,7 @@ def open_db(path: str | Path, schema: str, seed: Callable[[sqlite3.Connection], 
         seed(conn)
         conn.execute("INSERT INTO _meta (key, value) VALUES ('seeded', ?)", (str(time.time()),))
         conn.execute("COMMIT")
-    return conn
+    return LockedConnection(conn)
 
 
 def default_db_path(server_name: str) -> Path:
