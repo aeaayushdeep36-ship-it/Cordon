@@ -25,6 +25,8 @@ Work in progress for the Zyrelyx Global AI Hackathon (Dec 2026).
 | `cordon/bench/` | cordon-bench: 20 cases (12 attack, 8 benign) in `cases.py`, each with its own sandbox seed, an effect-based judge, and an oracle used to validate the case without a model. `python -m cordon.bench list`, `validate` (oracle, no API), and `run --case all --lane cordon --llm replay`. Results go to `artifacts/bench/results/` with exact per-lane fractions. |
 | `cordon/scenarios/scenario3.py`, `race.py` | Scenario 3 (payee swap + U+202E + mid-session rug pull, case A09) and Scenario 2 (20 concurrent sends against a budget of 1). |
 | `cordon/api/runs.py` | Browser API: `POST /api/runs` starts a replay (or, if enabled, live) run of a case on a lane; `GET /api/runs/{id}/events` streams its events as Server-Sent Events and resumes from `Last-Event-ID`; `POST /api/runs/{id}/gates/{gate}` decides a Human Gate (must quote the card's `action_hash`; a repeat is 409). One run at a time on the free instance. |
+| `frontend/` | The browser workbench (React, TypeScript, Vite, Tailwind). Three lanes side by side on the same case, a 4-hop wire strip for Lane 3 (Agent 1, Handoff Broker, Agent 2, MCP Proxy, MCP server), the Human Gate card, and the effect budget gauge. **Verified replay** (default) plays static traces from `frontend/public/traces/`, so it works while the backend sleeps. **Run on server** runs the Cordon lane on the backend with the recorded model outputs (no API quota) and lets you approve or deny the gate for real. |
+| `scripts/export_traces.py` | Re-runs every recorded fixture on the current runtime with `--llm replay` and writes the browser traces (events, `tools/call` wire frames, ledger rows). `--check` (in CI) fails if a committed trace no longer matches a fresh replay. |
 | `cordon/policy/sinks.py`, `config.py` | Which arguments of each sandbox tool are control sinks, who can read each destination, and how tool results are labelled. Unregistered tools fail closed (governed names checked, every string scanned for URLs, destination public). |
 | `cordon/llm/` | Groq client with a per-model rate limiter for the free plan (requests and tokens per minute and per day), honoring Groq's rate-limit headers and `retry-after`. |
 | `cordon/api/app.py` | Backend skeleton (`/healthz`, `/api/status`) and the hourly sandbox cleanup. |
@@ -72,6 +74,19 @@ The free backend sleeps after 15 minutes without traffic, and the first request 
 
 This needs the [Render CLI](https://render.com/docs/cli), logged in with `render login`.
 
+### Frontend
+
+Requires Node 22.12+.
+
+```powershell
+cd frontend
+npm ci
+npm run dev            # http://localhost:5173; add ?api=http://localhost:8080 to use a local backend
+npm run build          # type-check and bundle into dist/
+```
+
+After new fixtures are recorded, refresh the browser traces with `python scripts/export_traces.py`. `?case=A01&autoplay=1` opens a case and starts the replay.
+
 ### Running the pieces by hand
 
 ```powershell
@@ -102,6 +117,7 @@ docker run -p 8080:8080 -v cordon-data:/data -e GROQ_API_KEY cordon-backend
 - [`rfc8785`](https://github.com/trailofbits/rfc8785.py) by Trail of Bits (Apache-2.0): JSON Canonicalization Scheme.
 - [AnyIO](https://github.com/agronholm/anyio) (MIT), [HTTPX](https://github.com/encode/httpx) (BSD-3-Clause), [FastAPI](https://github.com/fastapi/fastapi) (MIT), [Uvicorn](https://github.com/encode/uvicorn) (BSD-3-Clause).
 - [`pytest`](https://pytest.org) (MIT) and [`pytest-asyncio`](https://github.com/pytest-dev/pytest-asyncio) (Apache-2.0): tests.
+- [React](https://react.dev) (MIT), [Vite](https://vite.dev) (MIT), [Tailwind CSS](https://tailwindcss.com) (MIT), [Lucide](https://lucide.dev) (ISC): the browser workbench.
 - Models served by [Groq](https://groq.com): Qwen 3.8 27B (Alibaba Qwen team) and Llama Prompt Guard 2 86M (Meta).
 - Attack scenarios are modelled on public disclosures cited in the spec, including Invariant Labs' GitHub MCP "Toxic Agent Flow" and tool-poisoning research.
 - Python standard library `sqlite3`, `hashlib`, `uuid`, `secrets`.
