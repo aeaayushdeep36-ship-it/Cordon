@@ -29,7 +29,7 @@ function unavailableText(meta: CaseMeta, lane: Lane): string {
   if (lane !== "cordon" && !meta.baseline_live) {
     return "Not run on this lane. Under the benchmark plan (Option A) the baseline lanes run 8 of the 20 cases live.";
   }
-  return "Not recorded yet. Every case is recorded live on the frozen runtime during the benchmark runs (Dec 25–28).";
+  return "No live recording yet. Every case is recorded live on the frozen runtime during the benchmark runs.";
 }
 
 export default function App() {
@@ -106,7 +106,9 @@ export default function App() {
 
   const footer = (lane: Lane) => {
     if (lane === "cordon" && mode === "server") {
-      return `Server run ${server.runId ?? ""} · recorded model outputs, live policy, ledger, MCP servers and Human Gate`;
+      return server.llm === "live"
+        ? `Server run ${server.runId ?? ""} · live model calls on Groq, live policy, ledger, MCP servers and Human Gate`
+        : `Server run ${server.runId ?? ""} · recorded model outputs, live policy, ledger, MCP servers and Human Gate`;
     }
     const b = bundles[lane];
     return b ? `Replay of ${b.fixture} · runtime ${b.git_sha?.slice(0, 7) ?? "?"} · model outputs recorded, everything else re-run` : null;

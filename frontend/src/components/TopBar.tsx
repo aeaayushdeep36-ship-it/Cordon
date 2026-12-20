@@ -31,7 +31,7 @@ export function TopBar({ cases, caseId, onCase, mode, onMode, playing, onPlay, o
           className="max-w-[22rem] rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-sm text-zinc-100">
           {cases.map((c) => (
             <option key={c.id} value={c.id}>
-              {c.id}{SCENARIO[c.id] ? ` · ${SCENARIO[c.id]}` : ""} · {c.title}{c.traces?.length ? "" : " (not recorded yet)"}
+              {c.id}{SCENARIO[c.id] && !c.title.startsWith(SCENARIO[c.id]) ? ` · ${SCENARIO[c.id]}` : ""} · {c.title}{c.traces?.length ? "" : " (not recorded yet)"}
             </option>
           ))}
         </select>
