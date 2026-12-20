@@ -61,7 +61,7 @@ async def extract(llm: JSONLLM, source: TypedValue, fields: tuple[Field, ...], *
     # garbage at the first key on one document, and JSON mode at temperature 0 returned an empty
     # string on another. Try strict, then JSON mode; _labelled enforces the fields either way.
     last_error: Exception | None = None
-    for strict in (True, False):
+    for strict in (True, False, False):  # strict, then JSON mode twice (outputs vary between calls)
         try:
             result = await llm.complete_json(
                 role="q-llm", messages=messages, schema_name="extraction", schema=field_schema(fields),

@@ -337,6 +337,9 @@ def validate_plan(plan: Plan, agent: AgentSpec, *, inputs: frozenset[str] = froz
             allowed = agent.tools.get(step.server or "", ())
             if step.tool not in allowed:
                 raise PlanError(f"{step.id}: agent {agent.name!r} may not call {step.server}::{step.tool}")
+            if tool_schemas is not None and (step.server, step.tool) not in tool_schemas:
+                raise PlanError(f"{step.id}: {step.server}::{step.tool} is not in the verified tool list right now "
+                                f"(it may have changed since it was pinned)")
             schema = (tool_schemas or {}).get((step.server, step.tool))
             if schema is not None:
                 props = schema.get("properties") or {}

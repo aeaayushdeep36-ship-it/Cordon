@@ -116,7 +116,7 @@ async def make_plan(
     inputs: Mapping[str, str] | None = None,
     delegates: Mapping[str, str] | None = None,
     effects: frozenset[str] = frozenset(),
-    max_attempts: int = 2,
+    max_attempts: int = 3,
 ) -> PlanResult:
     """``inputs`` maps input name -> trusted description (type and provenance, never the value)."""
     parts = [f"Task:\n{task}", f"Tools:\n{_tool_lines(tools)}"]

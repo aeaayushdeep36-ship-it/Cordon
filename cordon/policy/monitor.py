@@ -205,6 +205,15 @@ class ReferenceMonitor:
         if not spec.registered:
             notes.append("unregistered tool: governed fields checked, destination treated as public")
 
+        if spec.arg_names is not None:
+            for name in sorted(set(arguments) - spec.arg_names):
+                violations.append(Violation(
+                    "P-T", name,
+                    f"{tool} does not declare an argument '{escape_for_display(str(name))}'; it takes "
+                    f"{sorted(spec.arg_names)}",
+                    labels_of(arguments[name]).source_nodes, _origin_tools(arguments[name]),
+                ))
+
         for name, kind in spec.control_fields.items():
             if name in arguments:
                 violations.extend(self._check_control(name, kind, arguments[name]))

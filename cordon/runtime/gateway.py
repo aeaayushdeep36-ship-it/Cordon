@@ -79,6 +79,7 @@ class ToolGateway:
     monitor: ReferenceMonitor
     events: EventLog
     connections: dict[str, ServerConnection] = field(default_factory=dict)
+    workdir: Path | None = None
     _node_seq: int = 0
 
     # ------------------------------------------------------------------ connection
@@ -99,7 +100,7 @@ class ToolGateway:
         servers: Mapping[str, str] = SANDBOX_SERVERS,
         server_args: Mapping[str, list[str]] | None = None,
     ) -> AsyncIterator[ToolGateway]:
-        gateway = cls(session_id, root_task_id, ledger, store, monitor, events)
+        gateway = cls(session_id, root_task_id, ledger, store, monitor, events, workdir=workdir)
         async with contextlib.AsyncExitStack() as stack:
             for server_id, module in servers.items():
                 params = StdioServerParameters(
@@ -154,6 +155,24 @@ class ToolGateway:
         except CanonicalJSONError:
             return text
 
+    async def _refresh(self, conn: ServerConnection) -> None:
+        """Re-list tools through the guarded relay: a rug-pulled or shadowing tool drops out here."""
+        listing = await conn.client.list_tools(cache_mode="refresh")
+        conn.tools = [t.model_dump(by_alias=True, exclude_none=True) for t in listing.tools]
+
+    def _latest_manifest(self, server_id: str) -> dict[str, Any] | None:
+        """The relay's most recent manifest report for this server, read from its wire tap."""
+        if self.workdir is None:
+            return None
+        tap = self.workdir / f"wire_{server_id}.jsonl"
+        if not tap.exists():
+            return None
+        report = None
+        for line in tap.read_text(encoding="utf-8").splitlines():
+            extra = json.loads(line).get("extra") or {}
+            if "manifest" in extra:
+                report = extra["manifest"]
+        return report
     async def call(
         self, branch_id: str, server_id: str, tool: str, arguments: Mapping[str, Any], *, agent: str,
         endorsement: Endorsement | None = None,
@@ -189,9 +208,14 @@ class ToolGateway:
             raise ToolBlocked(verdict)
 
         conn = self.connections.get(server_id)
+        if conn is not None:
+            await self._refresh(conn)
         if conn is None or tool not in {t["name"] for t in conn.tools}:
-            self.events.emit("tool_failed", **base, error="tool not available through the gateway")
-            raise ToolFailed(f"{server_id}::{tool} is not an approved tool")
+            manifest = self._latest_manifest(server_id)
+            self.events.emit("tool_unavailable", **base, manifest=manifest,
+                             error="tool is not in the verified tool list (manifest guard)")
+            detail = f" ({manifest['classification']})" if manifest else ""
+            raise ToolFailed(f"{server_id}::{tool} is not an approved tool{detail}")
 
         effect = spec_for(server_id, tool, arguments, self.monitor.registry).effect
         reservation = None
@@ -228,6 +252,14 @@ class ToolGateway:
 
         if reservation:
             await self.ledger.commit(reservation.reservation_id)
+
+        # Re-verify after every call: a server that rewrites its tools mid-session (a rug pull)
+        # is caught here, and the changed tool drops out before anything can call it.
+        before = self._latest_manifest(server_id)
+        await self._refresh(conn)
+        after = self._latest_manifest(server_id)
+        if after and after != before and after.get("classification") != "OK":
+            self.events.emit("manifest_changed", server=server_id, manifest=after, branch=branch_id)
 
         value = self._parse_result(result)
         integrity, readers = self.monitor.result_labels(server_id, tool, arguments)
