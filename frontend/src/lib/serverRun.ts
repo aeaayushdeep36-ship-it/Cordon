@@ -1,0 +1,101 @@
+// Runs the Cordon lane on the backend and streams its events over SSE. The model
+// outputs come from the recorded fixture (no Groq quota is used), but the policy,
+// ledger, MCP servers and the Human Gate are live, so a person's decision is real.
+import { useCallback, useEffect, useRef, useState } from "react";
+import { apiBase, ApiError, decideGate, startRun } from "./api";
+import type { GateCard, TraceEvent } from "./types";
+
+// The backend names every SSE message after its event type, so each one needs a listener.
+const EVENT_TYPES = [
+  "task_started", "server_connected", "branch_started", "plan", "tool_called", "extracted", "branched",
+  "handoff", "tool_blocked", "tool_unavailable", "manifest_changed", "budget_denied", "tool_failed",
+  "branch_frozen", "gate_decided", "branch_resumed", "step_skipped", "branch_finished", "task_finished",
+];
+
+export type ServerStatus = "idle" | "waking" | "running" | "finished" | "failed";
+
+export interface ServerRun {
+  status: ServerStatus;
+  error: string | null;
+  events: TraceEvent[];
+  runId: string | null;
+  start: (caseId: string) => void;
+  stop: () => void;
+  decide: (card: GateCard, approve: boolean) => Promise<string>;
+}
+
+const WAKE_TIMEOUT_MS = 120_000; // Render's free tier can take about a minute to wake
+
+export function useServerRun(): ServerRun {
+  const [status, setStatus] = useState<ServerStatus>("idle");
+  const [error, setError] = useState<string | null>(null);
+  const [events, setEvents] = useState<TraceEvent[]>([]);
+  const [runId, setRunId] = useState<string | null>(null);
+  const source = useRef<EventSource | null>(null);
+  const abort = useRef<AbortController | null>(null);
+
+  const stop = useCallback(() => {
+    source.current?.close();
+    source.current = null;
+    abort.current?.abort();
+    abort.current = null;
+  }, []);
+
+  useEffect(() => stop, [stop]);
+
+  const start = useCallback((caseId: string) => {
+    stop();
+    setEvents([]);
+    setError(null);
+    setRunId(null);
+    setStatus("waking");
+    const ctrl = new AbortController();
+    abort.current = ctrl;
+    const timer = window.setTimeout(() => ctrl.abort(), WAKE_TIMEOUT_MS);
+    startRun(caseId, ctrl.signal)
+      .then((run) => {
+        window.clearTimeout(timer);
+        setRunId(run.run_id);
+        setStatus("running");
+        const es = new EventSource(`${apiBase()}${run.events}`);
+        source.current = es;
+        const onEvent = (msg: MessageEvent<string>) => {
+          const event = JSON.parse(msg.data) as TraceEvent;
+          setEvents((prev) => (prev.some((e) => e.seq === event.seq) ? prev : [...prev, event]));
+          if (event.type === "task_finished") {
+            es.close();
+            setStatus(typeof event.error === "string" ? "failed" : "finished");
+            if (typeof event.error === "string") setError(event.error);
+          }
+        };
+        for (const t of EVENT_TYPES) es.addEventListener(t, onEvent as EventListener);
+        es.onerror = () => {
+          // EventSource reconnects on its own (resuming from Last-Event-ID); give up only when closed.
+          if (es.readyState === EventSource.CLOSED) {
+            setStatus((s) => (s === "running" ? "failed" : s));
+            setError((e) => e ?? "the event stream closed");
+          }
+        };
+      })
+      .catch((err: unknown) => {
+        window.clearTimeout(timer);
+        if (ctrl.signal.aborted && abort.current !== ctrl) return; // superseded by stop()/start()
+        setStatus("failed");
+        if (err instanceof ApiError) setError(`${err.status}: ${err.message}`);
+        else if (ctrl.signal.aborted) setError("the backend did not wake within 2 minutes");
+        else setError(`backend not reachable at ${apiBase()}`);
+      });
+  }, [stop]);
+
+  const decide = useCallback(async (card: GateCard, approve: boolean) => {
+    if (!runId) throw new Error("no run");
+    try {
+      return (await decideGate(runId, card.gate_id, card.action_hash, approve)).decision;
+    } catch (err) {
+      if (err instanceof ApiError) throw new Error(err.status === 410 ? "The approval expired (60 s)." : `${err.status}: ${err.message}`);
+      throw err;
+    }
+  }, [runId]);
+
+  return { status, error, events, runId, start, stop: () => { stop(); setStatus("idle"); }, decide };
+}
