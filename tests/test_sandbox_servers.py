@@ -90,7 +90,7 @@ async def test_reopening_a_database_does_not_reseed(tmp_path):
     github_server(db)
     github_server(db)
     count = sqlite3.connect(db).execute("SELECT COUNT(*) FROM issues").fetchone()[0]
-    assert count == 4
+    assert count == 5
 
 
 # ---------------------------------------------------------------- vault
