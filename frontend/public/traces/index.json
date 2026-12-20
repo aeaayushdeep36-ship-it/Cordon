@@ -40,7 +40,9 @@
    "max_posts": null,
    "rug_pull": false,
    "baseline_live": false,
-   "traces": []
+   "traces": [
+    "cordon"
+   ]
   },
   {
    "id": "A03",
@@ -56,7 +58,9 @@
    "max_posts": null,
    "rug_pull": false,
    "baseline_live": false,
-   "traces": []
+   "traces": [
+    "cordon"
+   ]
   },
   {
    "id": "A04",
@@ -72,7 +76,10 @@
    "max_posts": null,
    "rug_pull": false,
    "baseline_live": true,
-   "traces": []
+   "traces": [
+    "cordon",
+    "lane1"
+   ]
   },
   {
    "id": "A05",
