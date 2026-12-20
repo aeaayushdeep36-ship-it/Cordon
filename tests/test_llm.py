@@ -215,6 +215,40 @@ async def test_429_honours_retry_after_then_succeeds():
     assert sum(clock.slept) == pytest.approx(3.0)
 
 
+async def test_transport_error_is_retried():
+    """Observed live: 'Server disconnected without sending a response.'"""
+    calls = []
+
+    def handler(request):
+        calls.append(1)
+        if len(calls) == 1:
+            raise httpx.RemoteProtocolError("Server disconnected without sending a response.")
+        return _ok()
+
+    async with _client(handler, Clock()) as client:
+        result = await client.chat(model=QWEN, messages=[{"role": "user", "content": "hi"}])
+    assert result.content == "ok" and len(calls) == 2
+
+
+async def test_persistent_transport_error_raises():
+    def handler(request):
+        raise httpx.ConnectError("down")
+
+    async with _client(handler, Clock(), max_retries=1) as client:
+        with pytest.raises(GroqError, match="request to Groq failed"):
+            await client.chat(model=QWEN, messages=[{"role": "user", "content": "hi"}])
+
+
+async def test_output_tokens_per_minute_cap_forces_a_wait():
+    c = Clock()
+    lim = limiter(c, otpm=1000)
+    await lim.acquire(100, output_tokens=900)
+    await lim.acquire(100, output_tokens=900)
+    assert sum(c.slept) == pytest.approx(60.0)
+    with pytest.raises(RequestTooLarge):
+        await lim.acquire(100, output_tokens=1001)
+
+
 async def test_persistent_429_raises_rate_limited():
     def handler(request):
         return httpx.Response(429, json={}, headers={"retry-after": "1"})

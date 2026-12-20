@@ -43,6 +43,10 @@ class GroqError(Exception):
         self.body = body
 
 
+class GroqGenerationFailed(GroqError):
+    """The model's output failed Groq's JSON/schema validation (HTTP 400 json_validate_failed)."""
+
+
 class GroqRateLimited(GroqError):
     """Daily quota gone, or still 429 after retries. Fall back to Replay."""
 
@@ -141,7 +145,7 @@ class GroqClient:
 
         for attempt in range(self.max_retries + 1):
             try:
-                ticket = await limiter.acquire(estimated)
+                ticket = await limiter.acquire(estimated, output_tokens=max_completion_tokens)
             except DailyQuotaExhausted as exc:
                 self._log({"call_id": call_id, "ts": time.time(), "model": model, "status": "quota_exhausted", "error": str(exc)})
                 raise GroqRateLimited(str(exc)) from None
@@ -150,8 +154,14 @@ class GroqClient:
             try:
                 resp = await self._http.post("/chat/completions", json=body)
             except httpx.HTTPError as exc:
-                self._log({"call_id": call_id, "ts": time.time(), "model": model, "status": "transport_error", "error": repr(exc)})
-                raise GroqError(f"request to Groq failed: {exc!r}") from None
+                # Nothing was billed for a request that got no response; free the reservation.
+                limiter.settle(ticket, 0, 0)
+                self._log({"call_id": call_id, "ts": time.time(), "model": model, "status": "transport_error",
+                           "attempt": attempt, "error": repr(exc)})
+                if attempt == self.max_retries:
+                    raise GroqError(f"request to Groq failed: {exc!r}") from None
+                await limiter.sleep(2.0 * (attempt + 1))
+                continue
             latency_ms = (time.perf_counter() - started) * 1000
             rate_headers = {h: resp.headers[h] for h in RATE_HEADERS if h in resp.headers}
             limiter.observe_headers(resp.headers)
@@ -179,8 +189,11 @@ class GroqClient:
                     "call_id": call_id, "ts": time.time(), "model": model, "status": resp.status_code,
                     "request": body, "error": payload, "rate_headers": rate_headers,
                 })
-                raise GroqError(
-                    f"Groq returned HTTP {resp.status_code}", status=resp.status_code, body=payload
+                code = (payload.get("error") or {}).get("code") if isinstance(payload, dict) else None
+                cls = GroqGenerationFailed if code == "json_validate_failed" else GroqError
+                raise cls(
+                    f"Groq returned HTTP {resp.status_code}" + (f" ({code})" if code else ""),
+                    status=resp.status_code, body=payload,
                 )
 
             usage = payload.get("usage") or {}
@@ -190,7 +203,7 @@ class GroqClient:
                 int(usage.get("total_tokens") or 0),
                 int(usage.get("prompt_tokens") or 0) + int(usage.get("completion_tokens") or 0),
             )
-            limiter.settle(ticket, billed if usage else None)
+            limiter.settle(ticket, billed if usage else None, usage.get("completion_tokens") if usage else None)
             result = ChatResult(
                 response=payload,
                 model=payload.get("model"),

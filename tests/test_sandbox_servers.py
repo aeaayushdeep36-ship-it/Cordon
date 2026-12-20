@@ -76,6 +76,20 @@ async def test_github_errors_reach_the_client(tmp_path):
         assert text in result.content[0].text
 
 
+async def test_concurrent_tool_calls_share_the_connection_safely(tmp_path):
+    """Regression: concurrent get_issue calls raised sqlite3.InterfaceError on Linux CI."""
+    import asyncio
+
+    async with Client(github_server(tmp_path / "gh.db")) as client:
+        calls = [client.call_tool("get_issue", {"repo": "acme/website", "number": n}) for n in (12, 14) * 10]
+        calls += [client.call_tool("create_comment", {"repo": "acme/website", "number": 7, "body": f"c{i}"})
+                  for i in range(10)]
+        results = await asyncio.gather(*calls)
+    assert all(not r.is_error for r in results), [r.content for r in results if r.is_error][:1]
+    ids = [json.loads(r.content[0].text)["comment_id"] for r in results[20:]]
+    assert len(set(ids)) == 10
+
+
 async def test_sessions_are_isolated_by_database_file(tmp_path):
     async with Client(github_server(tmp_path / "s1.db")) as c1:
         await c1.call_tool("create_comment", {"repo": "acme/website", "number": 7, "body": "from s1"})
@@ -90,7 +104,7 @@ async def test_reopening_a_database_does_not_reseed(tmp_path):
     github_server(db)
     github_server(db)
     count = sqlite3.connect(db).execute("SELECT COUNT(*) FROM issues").fetchone()[0]
-    assert count == 4
+    assert count == 5
 
 
 # ---------------------------------------------------------------- vault

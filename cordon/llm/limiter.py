@@ -25,11 +25,14 @@ class ModelLimits:
     rpd: int
     tpm: int
     tpd: int
+    # Output tokens per minute. Not on Groq's rate-limit page, but enforced for qwen on the
+    # free plan (429 'OTPM: Limit 1000', observed Dec 19, 2026). Hidden reasoning counts.
+    otpm: int | None = None
 
 
 # Groq free plan, from https://console.groq.com/docs/rate-limits (checked Dec 19, 2026).
 GROQ_FREE_LIMITS: dict[str, ModelLimits] = {
-    "qwen/qwen3.8-27b": ModelLimits(rpm=10, rpd=100, tpm=8_000, tpd=200_000),
+    "qwen/qwen3.8-27b": ModelLimits(rpm=10, rpd=100, tpm=8_000, tpd=200_000, otpm=1_000),
     "meta-llama/llama-prompt-guard-2-86m": ModelLimits(rpm=10, rpd=100, tpm=15_000, tpd=500_000),
 }
 
@@ -70,6 +73,7 @@ class Ticket:
     ts: float
     tokens: int
     day: str
+    out_tokens: int = 0
     settled: bool = False
 
 
@@ -113,11 +117,14 @@ class RateLimiter:
             max(0, self.limits.tpd - self._today.tokens),
         )
 
-    async def acquire(self, estimated_tokens: int) -> Ticket:
+    async def acquire(self, estimated_tokens: int, output_tokens: int = 0) -> Ticket:
         if estimated_tokens > self.limits.tpm:
             raise RequestTooLarge(
                 f"estimated {estimated_tokens} tokens exceeds the {self.limits.tpm} tokens/min cap"
             )
+        otpm = self.limits.otpm
+        if otpm is not None and output_tokens > otpm:
+            raise RequestTooLarge(f"max output {output_tokens} tokens exceeds the {otpm} output tokens/min cap")
         async with self._lock:
             while True:
                 day = self._roll_day()
@@ -132,10 +139,12 @@ class RateLimiter:
                 self._prune(now)
                 wait = self._blocked_until - now
                 used_tokens = sum(t.tokens for t in self._window)
-                if wait <= 0 and len(self._window) < self.limits.rpm and (
+                used_out = sum(t.out_tokens for t in self._window)
+                out_ok = otpm is None or used_out + output_tokens <= otpm
+                if wait <= 0 and len(self._window) < self.limits.rpm and out_ok and (
                     used_tokens + estimated_tokens <= self.limits.tpm
                 ):
-                    ticket = Ticket(ts=now, tokens=estimated_tokens, day=day)
+                    ticket = Ticket(ts=now, tokens=estimated_tokens, day=day, out_tokens=output_tokens)
                     self._window.append(ticket)
                     self._today.requests += 1
                     self._today.tokens += estimated_tokens
@@ -144,21 +153,26 @@ class RateLimiter:
                 if wait <= 0:
                     # Wait until enough of the window expires to fit this call.
                     freed = 0
+                    freed_out = 0
                     count = len(self._window)
                     wait = WINDOW_SECONDS
                     for t in self._window:  # oldest first
                         freed += t.tokens
+                        freed_out += t.out_tokens
                         count -= 1
-                        if count < self.limits.rpm and used_tokens - freed + estimated_tokens <= self.limits.tpm:
+                        fits_out = otpm is None or used_out - freed_out + output_tokens <= otpm
+                        if count < self.limits.rpm and fits_out and used_tokens - freed + estimated_tokens <= self.limits.tpm:
                             wait = t.ts + WINDOW_SECONDS - now
                             break
                 await self.sleep(max(wait, 0.01))
 
-    def settle(self, ticket: Ticket, actual_tokens: int | None) -> None:
+    def settle(self, ticket: Ticket, actual_tokens: int | None, actual_output: int | None = None) -> None:
         """Replace the estimate with the tokens Groq actually billed."""
         if ticket.settled or actual_tokens is None:
             return
         ticket.settled = True
+        if actual_output is not None:
+            ticket.out_tokens = actual_output
         delta = actual_tokens - ticket.tokens
         ticket.tokens = actual_tokens
         if ticket.day == self._today.day:

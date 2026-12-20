@@ -45,6 +45,13 @@ CREATE TABLE IF NOT EXISTS budgets (
     max_amount   INTEGER NOT NULL CHECK (max_amount >= 0),
     PRIMARY KEY (root_task_id, effect)
 );
+CREATE TABLE IF NOT EXISTS branch_caps (
+    root_task_id TEXT NOT NULL,
+    scope        TEXT NOT NULL,
+    effect       TEXT NOT NULL,
+    max_amount   INTEGER NOT NULL CHECK (max_amount >= 0),
+    PRIMARY KEY (root_task_id, scope, effect)
+);
 CREATE TABLE IF NOT EXISTS reservations (
     reservation_id TEXT PRIMARY KEY,
     root_task_id   TEXT NOT NULL,
@@ -104,6 +111,12 @@ class NoBudget(LedgerError):
 
 class BudgetExceeded(LedgerError):
     http_status = 429
+
+
+class BudgetWidening(LedgerError):
+    """A delegated cap may only attenuate its parent's, never widen it."""
+
+    http_status = 403
 
 
 class ReservationNotFound(LedgerError):
@@ -272,6 +285,78 @@ class EffectLedger:
 
         await asyncio.to_thread(self._write_txn, txn)
 
+    # ------------------------------------------------------------------ branch caps
+
+    @staticmethod
+    def _in_scope(branch_id: str, scope: str) -> bool:
+        """Branch ids are hierarchical: ``main/issues[1]/comms`` is inside ``main/issues[1]``."""
+        return branch_id == scope or branch_id.startswith(scope + "/")
+
+    def _effective_cap(
+        self, conn: sqlite3.Connection, root_task_id: str, scope: str, effect: str
+    ) -> int:
+        """The tightest limit that applies to ``scope``: its own cap, an ancestor's, or the root budget."""
+        budget = conn.execute(
+            "SELECT max_amount FROM budgets WHERE root_task_id = ? AND effect = ?", (root_task_id, effect)
+        ).fetchone()
+        if budget is None:
+            raise NoBudget(f"no budget for effect {effect!r} on task {root_task_id!r}")
+        limit = budget["max_amount"]
+        for row in conn.execute(
+            "SELECT scope, max_amount FROM branch_caps WHERE root_task_id = ? AND effect = ?",
+            (root_task_id, effect),
+        ):
+            if self._in_scope(scope, row["scope"]):
+                limit = min(limit, row["max_amount"])
+        return limit
+
+    async def set_branch_cap(self, root_task_id: str, scope: str, effect: str, max_amount: int) -> int:
+        """Attenuate ``effect`` for ``scope`` and its sub-branches. Returns the cap now in force."""
+        if max_amount < 0:
+            raise ValueError("max_amount must be >= 0")
+
+        def txn(conn: sqlite3.Connection) -> int:
+            current = self._effective_cap(conn, root_task_id, scope, effect)
+            if max_amount > current:
+                raise BudgetWidening(
+                    f"cannot set {effect!r} cap {max_amount} on {scope!r}: parent allows only {current}"
+                )
+            conn.execute(
+                "INSERT INTO branch_caps (root_task_id, scope, effect, max_amount) VALUES (?, ?, ?, ?) "
+                "ON CONFLICT (root_task_id, scope, effect) DO UPDATE SET max_amount = excluded.max_amount",
+                (root_task_id, scope, effect, max_amount),
+            )
+            self._audit(
+                conn, self._clock(), "BRANCH_CAP_SET",
+                root_task_id=root_task_id, scope=scope, effect=effect, max_amount=max_amount,
+            )
+            return max_amount
+
+        return await asyncio.to_thread(self._write_txn, txn)
+
+    def _check_branch_caps(
+        self, conn: sqlite3.Connection, root_task_id: str, branch_id: str, effect: str, amount: int
+    ) -> None:
+        caps = conn.execute(
+            "SELECT scope, max_amount FROM branch_caps WHERE root_task_id = ? AND effect = ?",
+            (root_task_id, effect),
+        ).fetchall()
+        applicable = [c for c in caps if self._in_scope(branch_id, c["scope"])]
+        if not applicable:
+            return
+        rows = conn.execute(
+            "SELECT branch_id, amount FROM reservations "
+            "WHERE root_task_id = ? AND effect = ? AND state IN (?, ?, ?)",
+            (root_task_id, effect, *_COUNTED_STATES),
+        ).fetchall()
+        for cap in applicable:
+            used = sum(r["amount"] for r in rows if self._in_scope(r["branch_id"], cap["scope"]))
+            if used + amount > cap["max_amount"]:
+                raise BudgetExceeded(
+                    f"{effect!r} cap for branch {cap['scope']!r}: used {used}, "
+                    f"requested {amount}, max {cap['max_amount']}"
+                )
+
     # ------------------------------------------------------------------ approvals
 
     async def issue_approval(
@@ -352,6 +437,7 @@ class EffectLedger:
                     f"{effect!r} budget for {root_task_id!r}: used {used}, "
                     f"requested {amount}, max {budget['max_amount']}"
                 )
+            self._check_branch_caps(conn, root_task_id, branch_id, effect, amount)
 
             conn.execute(
                 "INSERT INTO reservations (reservation_id, root_task_id, branch_id, effect, "
