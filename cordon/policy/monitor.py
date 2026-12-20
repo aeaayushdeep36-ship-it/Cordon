@@ -256,4 +256,4 @@ def _strings(value: Any) -> Iterator[str]:
 def _fmt(readers: Readers) -> str:
     if readers.is_public:
         return "anyone (public)"
-    return "{" + ", ".join(sorted(readers.principals)) + "}"
+    return "{" + ", ".join(escape_for_display(p) for p in sorted(readers.principals)) + "}"

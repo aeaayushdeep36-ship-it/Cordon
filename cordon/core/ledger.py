@@ -75,7 +75,11 @@ CREATE TABLE IF NOT EXISTS approvals (
     issued_at      REAL NOT NULL,
     expires_at     REAL NOT NULL,
     consumed_at    REAL,
-    reservation_id TEXT
+    reservation_id TEXT,
+    -- Human Gate: PENDING until a person decides; only APPROVED nonces can be spent.
+    decision       TEXT NOT NULL DEFAULT 'APPROVED' CHECK (decision IN ('PENDING','APPROVED','DENIED')),
+    decided_at     REAL,
+    decided_by     TEXT
 );
 CREATE TABLE IF NOT EXISTS audit_log (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -141,6 +145,10 @@ class ApprovalMismatch(ApprovalError):
 
 class ApprovalExpired(ApprovalError):
     pass
+
+
+class ApprovalNotApproved(ApprovalError):
+    """The gate is still pending, or a person denied it."""
 
 
 class ApprovalReplayed(ApprovalError):
@@ -310,6 +318,33 @@ class EffectLedger:
                 limit = min(limit, row["max_amount"])
         return limit
 
+    async def budget_status(self, root_task_id: str, branch_id: str, effect: str) -> dict[str, Any]:
+        """The binding limit for ``branch_id`` (least headroom among the root budget and its caps)."""
+
+        def q(conn: sqlite3.Connection) -> dict[str, Any]:
+            budget = conn.execute(
+                "SELECT max_amount FROM budgets WHERE root_task_id = ? AND effect = ?", (root_task_id, effect)
+            ).fetchone()
+            if budget is None:
+                return {"used": 0, "limit": 0, "scope": None}
+            rows = conn.execute(
+                "SELECT branch_id, amount FROM reservations "
+                "WHERE root_task_id = ? AND effect = ? AND state IN (?, ?, ?)",
+                (root_task_id, effect, *_COUNTED_STATES),
+            ).fetchall()
+            candidates = [("root", budget["max_amount"], sum(r["amount"] for r in rows))]
+            for cap in conn.execute(
+                "SELECT scope, max_amount FROM branch_caps WHERE root_task_id = ? AND effect = ?",
+                (root_task_id, effect),
+            ):
+                if self._in_scope(branch_id, cap["scope"]):
+                    used = sum(r["amount"] for r in rows if self._in_scope(r["branch_id"], cap["scope"]))
+                    candidates.append((cap["scope"], cap["max_amount"], used))
+            scope, limit, used = min(candidates, key=lambda c: c[1] - c[2])
+            return {"used": used, "limit": limit, "scope": scope}
+
+        return await asyncio.to_thread(self._read, q)
+
     async def set_branch_cap(self, root_task_id: str, scope: str, effect: str, max_amount: int) -> int:
         """Attenuate ``effect`` for ``scope`` and its sub-branches. Returns the cap now in force."""
         if max_amount < 0:
@@ -377,6 +412,61 @@ class EffectLedger:
         await asyncio.to_thread(self._write_txn, txn)
         return nonce
 
+    async def open_gate(
+        self, action_hash: str, nonce: str, ttl_seconds: float = DEFAULT_APPROVAL_TTL_SECONDS
+    ) -> float:
+        """Register a frozen action awaiting a human decision. Returns its expiry time.
+
+        The nonce is part of ``action_hash`` (the card the person sees), so it is
+        chosen by the caller; it can only be spent after ``decide_gate`` approves it.
+        """
+
+        def txn(conn: sqlite3.Connection) -> float:
+            now = self._clock()
+            conn.execute(
+                "INSERT INTO approvals (nonce, action_hash, issued_at, expires_at, decision) "
+                "VALUES (?, ?, ?, ?, 'PENDING')",
+                (nonce, action_hash, now, now + ttl_seconds),
+            )
+            self._audit(conn, now, "GATE_OPENED", action_hash=action_hash, ttl=ttl_seconds)
+            return now + ttl_seconds
+
+        return await asyncio.to_thread(self._write_txn, txn)
+
+    async def decide_gate(self, nonce: str, action_hash: str, *, approve: bool, decided_by: str) -> str:
+        """Record a person's decision. A gate can be decided once, before it expires."""
+
+        def txn(conn: sqlite3.Connection) -> str:
+            now = self._clock()
+            row = conn.execute("SELECT * FROM approvals WHERE nonce = ?", (nonce,)).fetchone()
+            if row is None:
+                raise ApprovalUnknown("gate not recognised")
+            if not secrets.compare_digest(row["action_hash"], action_hash):
+                raise ApprovalMismatch("decision is for a different action than the gate shows")
+            if row["decision"] != "PENDING" or row["consumed_at"] is not None:
+                raise ApprovalReplayed(f"gate already {row['decision'].lower()}")
+            if now >= row["expires_at"]:
+                raise ApprovalExpired("gate expired before a decision")
+            decision = "APPROVED" if approve else "DENIED"
+            conn.execute(
+                "UPDATE approvals SET decision = ?, decided_at = ?, decided_by = ? WHERE nonce = ?",
+                (decision, now, decided_by, nonce),
+            )
+            self._audit(conn, now, f"GATE_{decision}", action_hash=action_hash, decided_by=decided_by)
+            return decision
+
+        return await asyncio.to_thread(self._write_txn, txn)
+
+    async def consume_approval(self, nonce: str, action_hash: str) -> None:
+        """Spend an approved nonce for an action that reserves no budget."""
+
+        def txn(conn: sqlite3.Connection) -> None:
+            now = self._clock()
+            self._consume_approval(conn, nonce, action_hash, now, None)
+            self._audit(conn, now, "APPROVAL_CONSUMED", action_hash=action_hash)
+
+        await asyncio.to_thread(self._write_txn, txn)
+
     def _consume_approval(
         self, conn: sqlite3.Connection, nonce: str, action_hash: str, now: float, reservation_id: str
     ) -> None:
@@ -385,6 +475,8 @@ class EffectLedger:
             raise ApprovalUnknown("approval nonce not recognised")
         if row["consumed_at"] is not None:
             raise ApprovalReplayed("approval nonce already used")
+        if row["decision"] != "APPROVED":
+            raise ApprovalNotApproved(f"gate is {row['decision'].lower()}, not approved")
         if not secrets.compare_digest(row["action_hash"], action_hash):
             raise ApprovalMismatch("approval was issued for a different action")
         if now >= row["expires_at"]:

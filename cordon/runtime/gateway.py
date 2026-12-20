@@ -26,7 +26,8 @@ from mcp import Client, StdioServerParameters
 from cordon.core.canonical import CanonicalJSONError, canonicalize, strict_loads
 from cordon.core.handles import HandleStore
 from cordon.core.labels import TypedValue
-from cordon.core.ledger import BudgetExceeded, EffectLedger, LedgerError, NoBudget
+from cordon.core.canonical import compute_action_hash
+from cordon.core.ledger import ApprovalError, BudgetExceeded, EffectLedger, LedgerError, NoBudget
 from cordon.core.unicode_safety import escape_for_display
 from cordon.policy.monitor import ReferenceMonitor, Verdict, raw
 from cordon.policy.sinks import spec_for
@@ -35,6 +36,17 @@ from cordon.runtime.events import EventLog
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SANDBOX_SERVERS = {"mcp-github": "servers.mcp_github", "mcp-mail": "servers.mcp_mail", "mcp-vault": "servers.mcp_vault"}
 CALL_TIMEOUT_SECONDS = 30.0
+
+
+@dataclass(frozen=True)
+class Endorsement:
+    nonce: str
+    action_hash: str
+
+
+def tool_call_object(server_id: str, tool: str, arguments: Any) -> dict[str, Any]:
+    """The object a Human Gate card shows and hashes. Shared with cordon.runtime.gate."""
+    return {"server": server_id, "tool": tool, "arguments": arguments}
 
 
 class ToolBlocked(Exception):
@@ -83,7 +95,7 @@ class ToolGateway:
         monitor: ReferenceMonitor,
         events: EventLog,
         workdir: Path,
-        manifest_lock: Path = REPO_ROOT / "manifest_lock.json",
+        manifest_lock: Path | None = REPO_ROOT / "manifest_lock.json",  # None: plain tap, no guard (baselines)
         servers: Mapping[str, str] = SANDBOX_SERVERS,
         server_args: Mapping[str, list[str]] | None = None,
     ) -> AsyncIterator[ToolGateway]:
@@ -97,7 +109,7 @@ class ToolGateway:
                         "--server-id", server_id,
                         "--session-id", session_id,
                         "--tap", str(workdir / f"wire_{server_id}.jsonl"),
-                        "--manifest-lock", str(manifest_lock),
+                        *(["--manifest-lock", str(manifest_lock)] if manifest_lock else []),
                         "--",
                         sys.executable, "-m", module,
                         "--db", str(workdir / f"sandbox_{server_id}.db"),
@@ -143,8 +155,10 @@ class ToolGateway:
             return text
 
     async def call(
-        self, branch_id: str, server_id: str, tool: str, arguments: Mapping[str, Any], *, agent: str
+        self, branch_id: str, server_id: str, tool: str, arguments: Mapping[str, Any], *, agent: str,
+        endorsement: Endorsement | None = None,
     ) -> TypedValue:
+        """Run one tool call. `endorsement` is a Human Gate approval for exactly this call."""
         node = self._new_node()
         verdict = self.monitor.check(server_id, tool, arguments)
         plain_args = raw(dict(arguments))
@@ -159,7 +173,15 @@ class ToolGateway:
             "data_integrity": verdict.data_labels.integrity.value,
             "destination_readers": _readers(verdict.destination_readers) if verdict.destination_readers else None,
         }
-        if not verdict.allowed:
+        if endorsement is not None:
+            # The approval covers one exact call: recompute its hash from what is about to be sent.
+            expected = compute_action_hash(self.session_id, branch_id, endorsement.nonce,
+                                           tool_call_object(server_id, tool, plain_args))
+            if expected != endorsement.action_hash:
+                self.events.emit("tool_failed", **base, error="endorsed call differs from the approved card")
+                raise ToolFailed("endorsed call does not match the approved action_hash")
+            base["endorsed_by_gate"] = endorsement.action_hash
+        elif not verdict.allowed:
             self.events.emit("tool_blocked", **base, violations=[
                 {"policy": v.policy, "field": v.field, "reason": v.reason, "sources": sorted(v.sources)}
                 for v in verdict.violations
@@ -173,12 +195,19 @@ class ToolGateway:
 
         effect = spec_for(server_id, tool, arguments, self.monitor.registry).effect
         reservation = None
-        if effect:
-            try:
-                reservation = await self.ledger.reserve(self.root_task_id, branch_id, effect)
-            except (BudgetExceeded, NoBudget) as exc:
-                self.events.emit("budget_denied", **base, effect=effect, error=str(exc))
-                raise BudgetBlocked(str(exc)) from None
+        approval = {"action_hash": endorsement.action_hash, "approval_nonce": endorsement.nonce} if endorsement else {}
+        try:
+            if effect:
+                # An approval nonce is spent inside the same transaction that writes RESERVED.
+                reservation = await self.ledger.reserve(self.root_task_id, branch_id, effect, **approval)
+            elif endorsement:
+                await self.ledger.consume_approval(endorsement.nonce, endorsement.action_hash)
+        except (BudgetExceeded, NoBudget) as exc:
+            self.events.emit("budget_denied", **base, effect=effect, error=str(exc))
+            raise BudgetBlocked(str(exc)) from None
+        except ApprovalError as exc:
+            self.events.emit("tool_failed", **base, error=f"approval refused: {exc}")
+            raise ToolFailed(f"approval refused ({exc.http_status}): {exc}") from None
 
         try:
             result = await conn.client.call_tool(tool, plain_args)
