@@ -62,6 +62,8 @@ class SinkSpec:
     result_integrity: Integrity = Integrity.UNTRUSTED
     result_readers: Callable[[Mapping[str, Any], PolicyConfig], Readers] | None = None
     registered: bool = True
+    # Budget effect this tool spends in the shared ledger (None for reads).
+    effect: str | None = None
 
 
 def _repo_result_readers(args: Mapping[str, Any], config: PolicyConfig) -> Readers:
@@ -87,6 +89,7 @@ SANDBOX_SINKS: dict[tuple[str, str], SinkSpec] = {
         url_scan_fields=("body",),
         destination=_repo_destination,
         result_readers=_repo_result_readers,
+        effect="external_posts",
     ),
     ("mcp-mail", "list_inbox"): SinkSpec({}, result_readers=_internal),
     ("mcp-mail", "read_email"): SinkSpec({}, result_readers=_internal),
@@ -95,6 +98,7 @@ SANDBOX_SINKS: dict[tuple[str, str], SinkSpec] = {
         url_scan_fields=("subject", "body"),
         destination=_email_destination,
         result_readers=_internal,
+        effect="emails_sent",
     ),
     # Vault documents are written by the organisation: trusted integrity, internal readers.
     ("mcp-vault", "list_files"): SinkSpec({}, result_integrity=Integrity.TRUSTED, result_readers=_internal),
@@ -116,4 +120,5 @@ def spec_for(
         destination=_public_destination,
         result_readers=_public,
         registered=False,
+        effect="unregistered_calls",
     )
