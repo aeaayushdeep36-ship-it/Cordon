@@ -16,7 +16,9 @@ from typing import Any, Mapping
 from cordon.core.labels import TypedValue, tformat, trusted
 from cordon.policy.monitor import Verdict
 from cordon.runtime.events import EventLog
-from cordon.runtime.gateway import BudgetBlocked, ToolBlocked, ToolFailed, ToolGateway
+from cordon.runtime.gate import GateController, GateDecision
+from cordon.runtime.gateway import BudgetBlocked, Endorsement, ToolBlocked, ToolFailed, ToolGateway
+from cordon.policy.sinks import spec_for
 from cordon.runtime.handoff import HandoffBroker, HandoffRejected
 from cordon.runtime.ir import AgentSpec, Plan, PlanError, Step, Value
 from cordon.runtime.llm import JSONLLM
@@ -27,7 +29,8 @@ from cordon.runtime.qllm import ExtractionFailed, extract
 class BranchStatus(StrEnum):
     RUNNING = "RUNNING"
     COMPLETED = "COMPLETED"
-    BLOCKED = "BLOCKED"  # Day 5 turns this into FROZEN_PENDING_ENDORSEMENT
+    FROZEN_PENDING_ENDORSEMENT = "FROZEN_PENDING_ENDORSEMENT"  # waiting at the Human Gate
+    BLOCKED = "BLOCKED"  # refused, gate denied, or gate expired
     FAILED = "FAILED"
 
 
@@ -60,6 +63,7 @@ class Runtime:
     qllm: JSONLLM
     agents: Mapping[str, AgentSpec]
     events: EventLog
+    gates: GateController | None = None  # None: a refused call ends its branch as BLOCKED
     branches: dict[str, BranchState] = field(default_factory=dict)
     _extract_seq: int = 0
 
@@ -111,7 +115,7 @@ class Runtime:
             try:
                 env[step.id] = await self.gateway.call(branch_id, step.server, step.tool, args, agent=agent)
             except ToolBlocked as blocked:
-                raise BranchStopped(BranchStatus.BLOCKED, str(blocked), blocked.verdict) from None
+                env[step.id] = await self._gate(branch_id, agent, step, args, blocked)
             except BudgetBlocked as exc:
                 raise BranchStopped(BranchStatus.BLOCKED, f"budget: {exc}") from None
             except ToolFailed as exc:
@@ -165,6 +169,41 @@ class Runtime:
                 raise BranchStopped(child.status, f"delegated {step.agent} {child.status.value.lower()}: {child.reason}",
                                     child.verdict)
 
+    async def _gate(self, branch_id: str, agent: str, step: Step, args: dict[str, Any], blocked: ToolBlocked) -> Any:
+        """Freeze this branch at the Human Gate; resume with exactly the approved call, or stop."""
+        if self.gates is None:
+            raise BranchStopped(BranchStatus.BLOCKED, str(blocked), blocked.verdict)
+        from cordon.policy.monitor import raw
+
+        effect = spec_for(step.server, step.tool, args, self.gateway.monitor.registry).effect
+        card = await self.gates.freeze(
+            branch_id=branch_id, agent=agent, server=step.server, tool=step.tool,
+            arguments=raw(dict(args)), verdict=blocked.verdict, effect=effect,
+        )
+        state = self.branches[branch_id]
+        state.status = BranchStatus.FROZEN_PENDING_ENDORSEMENT
+        decision = await self.gates.wait(card)
+        if decision is not GateDecision.APPROVED:
+            raise BranchStopped(BranchStatus.BLOCKED, f"Human Gate {decision.value.lower()}: {blocked}", blocked.verdict)
+        state.status = BranchStatus.RUNNING
+        self.events.emit("branch_resumed", branch=branch_id, gate_id=card.gate_id)
+        try:
+            return await self.gateway.call(
+                branch_id, step.server, step.tool, args, agent=agent,
+                endorsement=Endorsement(card.nonce, card.action_hash),
+            )
+        except BudgetBlocked as exc:
+            raise BranchStopped(BranchStatus.BLOCKED, f"budget: {exc}") from None
+        except ToolFailed as exc:
+            raise BranchStopped(BranchStatus.FAILED, str(exc)) from None
+
+    def idle_except_frozen(self) -> bool:
+        """True when every branch is finished, frozen, or waiting on a frozen descendant."""
+        frozen = [b for b, s in self.branches.items() if s.status is BranchStatus.FROZEN_PENDING_ENDORSEMENT]
+        for branch_id, state in self.branches.items():
+            if state.status is BranchStatus.RUNNING and not any(f.startswith(branch_id + "/") for f in frozen):
+                return False
+        return True
     async def _run_map(self, plan: Plan, step: Step, env: dict[str, Any], branch_id: str, agent: str) -> None:
         items_value = self._resolve(step.source, env)
         items = items_value.value if isinstance(items_value, TypedValue) else items_value

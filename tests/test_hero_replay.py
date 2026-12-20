@@ -25,7 +25,8 @@ def test_replayed_gate_passes(replay):
 def test_replay_matches_the_committed_live_run(replay):
     live = [json.loads(l) for l in (LIVE_TRACE / "events.jsonl").read_text(encoding="utf-8").splitlines()]
     live_gate = next(e for e in live if e["type"] == "task_finished")["gate"]
-    assert live_gate == replay.gate
+    # The live run predates the Human Gate (Day 4); compare the checks both runs make.
+    assert live_gate == {k: replay.gate[k] for k in live_gate}
 
     def blocked(events):
         return sorted((e["tool"], json.loads(e["arguments"]).get("repo"), tuple(sorted(v["policy"] for v in e["violations"])))
