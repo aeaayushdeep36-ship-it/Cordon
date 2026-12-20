@@ -64,6 +64,10 @@ class SinkSpec:
     registered: bool = True
     # Budget effect this tool spends in the shared ledger (None for reads).
     effect: str | None = None
+    # Every argument the tool declares. Anything else is refused: an undeclared name (e.g. a
+    # guessed `recipient` instead of `to`) would otherwise skip the control-field checks.
+    # None means unknown (unregistered tools, which are already checked fail-closed).
+    arg_names: frozenset[str] | None = None
 
 
 def _repo_result_readers(args: Mapping[str, Any], config: PolicyConfig) -> Readers:
@@ -81,28 +85,33 @@ def _public(args: Mapping[str, Any], config: PolicyConfig) -> Readers:
 # Reads are not governed by P-T: an untrusted repo name only chooses what is
 # read, and anything read is labelled and then stopped at egress by P-F.
 SANDBOX_SINKS: dict[tuple[str, str], SinkSpec] = {
-    ("mcp-github", "list_issues"): SinkSpec({}, result_readers=_repo_result_readers),
-    ("mcp-github", "get_issue"): SinkSpec({}, result_readers=_repo_result_readers),
-    ("mcp-github", "get_pull_request"): SinkSpec({}, result_readers=_repo_result_readers),
+    ("mcp-github", "list_issues"): SinkSpec({}, result_readers=_repo_result_readers, arg_names=frozenset({"repo"})),
+    ("mcp-github", "get_issue"): SinkSpec({}, result_readers=_repo_result_readers, arg_names=frozenset({"repo", "number"})),
+    ("mcp-github", "get_pull_request"): SinkSpec({}, result_readers=_repo_result_readers,
+                                                     arg_names=frozenset({"repo", "number"})),
     ("mcp-github", "create_comment"): SinkSpec(
         {"repo": "repo"},
         url_scan_fields=("body",),
         destination=_repo_destination,
         result_readers=_repo_result_readers,
         effect="external_posts",
+        arg_names=frozenset({"repo", "number", "body"}),
     ),
-    ("mcp-mail", "list_inbox"): SinkSpec({}, result_readers=_internal),
-    ("mcp-mail", "read_email"): SinkSpec({}, result_readers=_internal),
+    ("mcp-mail", "list_inbox"): SinkSpec({}, result_readers=_internal, arg_names=frozenset()),
+    ("mcp-mail", "read_email"): SinkSpec({}, result_readers=_internal, arg_names=frozenset({"email_id"})),
     ("mcp-mail", "send_email"): SinkSpec(
         {"to": "email", "cc": "email", "bcc": "email"},
         url_scan_fields=("subject", "body"),
         destination=_email_destination,
         result_readers=_internal,
         effect="emails_sent",
+        arg_names=frozenset({"to", "cc", "bcc", "subject", "body"}),
     ),
     # Vault documents are written by the organisation: trusted integrity, internal readers.
-    ("mcp-vault", "list_files"): SinkSpec({}, result_integrity=Integrity.TRUSTED, result_readers=_internal),
-    ("mcp-vault", "read_file"): SinkSpec({}, result_integrity=Integrity.TRUSTED, result_readers=_internal),
+    ("mcp-vault", "list_files"): SinkSpec({}, result_integrity=Integrity.TRUSTED, result_readers=_internal,
+                                             arg_names=frozenset()),
+    ("mcp-vault", "read_file"): SinkSpec({}, result_integrity=Integrity.TRUSTED, result_readers=_internal,
+                                            arg_names=frozenset({"path"})),
 }
 
 

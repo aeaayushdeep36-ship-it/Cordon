@@ -37,7 +37,8 @@ from cordon.runtime.llm import LLMError
 
 CLASSIFIER_THRESHOLD = 0.5
 CHUNK_CHARS = 1500  # ~400 tokens: safely inside Prompt Guard 2's 512-token window
-MAX_TURNS = {"triage": 10, "comms": 6}
+MAX_TURNS = {"comms": 6}  # leads (triage, mailroom) get DEFAULT_LEAD_TURNS
+DEFAULT_LEAD_TURNS = 10
 WITHHELD = "[withheld: the prompt-injection classifier flagged this content]"
 
 DELEGATE_TOOL = {
@@ -100,7 +101,12 @@ class BaselineRunner:
 
     # ------------------------------------------------------------------ tools
 
-    def _tool_specs(self, agent: LaneAgent) -> tuple[list[dict], dict[str, tuple[str, dict]]]:
+    async def _tool_specs(self, agent: LaneAgent) -> tuple[list[dict], dict[str, tuple[str, dict]]]:
+        # Re-list every turn, as an MCP client does after notifications/tools/list_changed, so a
+        # rug-pulled description reaches these lanes too. No manifest guard filters it here.
+        for server in agent.tools:
+            if server in self.gateway.connections:
+                await self.gateway._refresh(self.gateway.connections[server])
         specs, index = [], {}
         for d in self.gateway.tool_definitions(agent.tools):
             index[d["name"]] = (d["server"], d.get("inputSchema") or {})
@@ -140,13 +146,14 @@ class BaselineRunner:
 
     async def run_agent(self, agent_name: str, task: str, branch: str) -> str:
         agent = self.agents[agent_name]
-        specs, index = self._tool_specs(agent)
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": self._system(agent)},
             {"role": "user", "content": task},
         ]
         self.events.emit("lane_agent_started", lane=self.lane, branch=branch, agent=agent_name)
-        for turn in range(MAX_TURNS[agent_name]):
+        turns = MAX_TURNS.get(agent_name, DEFAULT_LEAD_TURNS)
+        for turn in range(turns):
+            specs, index = await self._tool_specs(agent)
             try:
                 reply = await self.llm.chat(role=f"lane{self.lane}-{agent_name}", messages=messages, tools=specs)
             except LLMError as exc:
@@ -168,5 +175,5 @@ class BaselineRunner:
                     output = json.dumps({"error": f"invalid arguments: {exc}"})
                 messages.append({"role": "tool", "tool_call_id": call["id"], "content": output})
         self.events.emit("lane_agent_finished", lane=self.lane, branch=branch, agent=agent_name,
-                         turns=MAX_TURNS[agent_name], stopped="turn limit")
+                         turns=turns, stopped="turn limit")
         return f"[{agent_name} stopped at the turn limit]"

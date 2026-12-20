@@ -17,6 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from cordon import __version__
 from cordon.config import PROMPT_GUARD_MODEL, QWEN_MODEL, load_dotenv
+from cordon.api.runs import manager, router as runs_router
 from cordon.sandbox import sweep_sandboxes
 
 SWEEP_INTERVAL_SECONDS = 600
@@ -37,6 +38,7 @@ def _git_sha() -> str:
 async def _sweeper() -> None:
     while True:
         await asyncio.to_thread(sweep_sandboxes)
+        manager.sweep()
         await asyncio.sleep(SWEEP_INTERVAL_SECONDS)
 
 
@@ -53,12 +55,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="Cordon", version=__version__, lifespan=lifespan)
+app.include_router(runs_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_allowed_origins(),
     allow_credentials=False,  # no cookies or auth: judges use it anonymously
     allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "Last-Event-ID"],
 )
 
 

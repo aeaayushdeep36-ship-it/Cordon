@@ -114,11 +114,14 @@ class GroqLLM:
 class FixtureLLM:
     path: Path
     model: str
-    _entries: dict[str, dict] = field(default_factory=dict, init=False)
+    _entries: dict[str, list[dict]] = field(default_factory=dict, init=False)
+    _used: dict[str, int] = field(default_factory=dict, init=False)
 
     def __post_init__(self) -> None:
         if self.path.exists():
-            self._entries = json.loads(self.path.read_text(encoding="utf-8"))["calls"]
+            calls = json.loads(self.path.read_text(encoding="utf-8"))["calls"]
+            # Day 4 fixtures hold one entry per key; later ones hold the ordered list of responses.
+            self._entries = {k: v if isinstance(v, list) else [v] for k, v in calls.items()}
 
     async def complete_json(
         self, *, role: str, messages: list[dict], schema_name: str, schema: dict, reasoning_effort: str,
@@ -126,7 +129,10 @@ class FixtureLLM:
     ) -> LLMResult:
         key = request_key(model=self.model, role=role, messages=messages, schema=schema,
                           reasoning_effort=reasoning_effort, strict=strict)
-        entry = self._entries.get(key)
+        recorded = self._entries.get(key) or []
+        n = self._used.get(key, 0)
+        self._used[key] = n + 1
+        entry = recorded[n] if n < len(recorded) else None
         if entry is None:
             raise FixtureMissing(
                 f"no recorded {role} response for request {key[:12]}; re-record with --llm live --record"
@@ -140,7 +146,7 @@ class FixtureLLM:
 class RecordingLLM:
     inner: GroqLLM
     path: Path
-    _entries: dict[str, dict] = field(default_factory=dict, init=False)
+    _entries: dict[str, list[dict]] = field(default_factory=dict, init=False)
 
     @property
     def model(self) -> str:
@@ -154,15 +160,15 @@ class RecordingLLM:
             result = await self.inner.complete_json(**kwargs)
         except LLMError as exc:
             # Record the model's failure too, so a replay fails at the same point.
-            self._entries[key] = {"role": kwargs["role"], "error": str(exc)}
+            self._entries.setdefault(key, []).append({"role": kwargs["role"], "error": str(exc)})
             raise
-        self._entries[result.key] = {
+        self._entries.setdefault(result.key, []).append({
             "role": kwargs["role"],
             "data": result.data,
             "model": result.model,
             "system_fingerprint": result.system_fingerprint,
             "usage": result.usage,
-        }
+        })
         return result
 
     def save(self) -> None:

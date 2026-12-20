@@ -251,6 +251,27 @@ def test_result_labels():
     assert M.result_labels("mcp-github", "get_issue", {"repo": vault("acme/website"), "number": 1})[1] == INTERNAL
 
 
+def test_undeclared_argument_on_a_registered_tool_is_refused():
+    """Regression (live Scenario 3 run, Dec 20): a planner that never saw send_email's schema guessed
+    'recipient' for the address. That name skipped the to/cc/bcc checks and left P-F with no destination."""
+    from servers.mcp_mail import SPOOFED_ADDRESS
+
+    verdict = M.check("mcp-mail", "send_email", {"recipient": email_text(SPOOFED_ADDRESS), "body": vault()})
+    pt = [v for v in verdict.violations if v.field == "recipient"]
+    assert pt and pt[0].policy == "P-T" and "does not declare" in pt[0].reason
+
+
+def test_every_registered_sandbox_tool_declares_its_arguments():
+    import json
+
+    from cordon.policy.sinks import SANDBOX_SINKS
+
+    lock = json.loads(open("manifest_lock.json", encoding="utf-8").read())["servers"]
+    for (server, tool), spec in SANDBOX_SINKS.items():
+        declared = set(lock[server][tool]["definition"]["inputSchema"].get("properties", {}))
+        assert spec.arg_names == declared, (server, tool)
+
+
 def test_config_is_the_sandbox_policy():
     assert SANDBOX_POLICY.principal_for_address("Priya@ACME.test") == "internal"
     assert SANDBOX_POLICY.principal_for_address("x@evil.test") == "ext:x@evil.test"

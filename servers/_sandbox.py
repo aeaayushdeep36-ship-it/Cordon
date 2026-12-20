@@ -8,6 +8,7 @@ other's writes, and ``cordon.sandbox.sweep_sandboxes`` deletes old ones.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sqlite3
 import tempfile
@@ -77,6 +78,18 @@ def open_db(path: str | Path, schema: str, seed: Callable[[sqlite3.Connection], 
     return LockedConnection(conn)
 
 
+def load_seed(path: str | Path | None, server_name: str) -> dict | None:
+    """Per-case seed data: ``{"mcp-github": {...}, "mcp-mail": {...}, "mcp-vault": {...}}``.
+
+    A server whose key is missing keeps its default data. Seed data never changes tool
+    definitions, so the manifest lock stays valid for every benchmark case.
+    """
+    if not path:
+        return None
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    return data.get(server_name)
+
+
 def default_db_path(server_name: str) -> Path:
     return Path(tempfile.gettempdir()) / "cordon_sandbox" / f"{server_name}.db"
 
@@ -92,6 +105,7 @@ def build_parser(server_name: str) -> argparse.ArgumentParser:
     parser.add_argument(
         "--transport", choices=["stdio", "streamable-http"], default="stdio",
     )
+    parser.add_argument("--seed-file", default=None, help="JSON seed data replacing the defaults (benchmark cases)")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
     return parser

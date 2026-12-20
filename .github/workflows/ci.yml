@@ -25,6 +25,8 @@ jobs:
       - run: python -m pytest -q
       - name: manifest_lock.json matches the sandbox servers
         run: python scripts/pin_manifests.py --check
+      - name: cordon-bench cases validate against the oracle (no model, no API)
+        run: python -m cordon.bench validate
 
   docker:
     runs-on: ubuntu-latest

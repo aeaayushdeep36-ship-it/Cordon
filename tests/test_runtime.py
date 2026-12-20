@@ -147,6 +147,14 @@ def _plan(*steps):
     return parse_plan({"steps": list(steps)})
 
 
+def test_call_to_a_tool_missing_from_the_verified_list_is_rejected():
+    """After a rug pull the tool drops out of the verified list; a plan must not call it blind."""
+    plan = _plan({"id": "s1", "op": "call", "server": "mcp-github", "tool": "create_comment",
+                  "args": {"repo": "acme/website", "number": 7, "body": "x"}})
+    with pytest.raises(PlanError, match="not in the verified tool list"):
+        validate_plan(plan, AGENT, tool_schemas={("mcp-github", "get_issue"): {}})
+
+
 def test_valid_compact_plan():
     validate_plan(parse_plan(TRIAGE_PLAN), AgentSpec(
         "triage", "t", {"mcp-github": ("list_issues", "get_issue")}, delegates_to=("comms",)),
