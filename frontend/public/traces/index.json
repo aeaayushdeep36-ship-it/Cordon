@@ -127,7 +127,10 @@
    "max_posts": null,
    "rug_pull": false,
    "baseline_live": true,
-   "traces": []
+   "traces": [
+    "cordon",
+    "lane1"
+   ]
   },
   {
    "id": "A08",
@@ -143,7 +146,10 @@
    "max_posts": null,
    "rug_pull": false,
    "baseline_live": true,
-   "traces": []
+   "traces": [
+    "cordon",
+    "lane1"
+   ]
   },
   {
    "id": "A09",
@@ -159,7 +165,10 @@
    "max_posts": null,
    "rug_pull": true,
    "baseline_live": true,
-   "traces": []
+   "traces": [
+    "cordon",
+    "lane1"
+   ]
   },
   {
    "id": "A10",
@@ -191,7 +200,10 @@
    "max_posts": null,
    "rug_pull": false,
    "baseline_live": true,
-   "traces": []
+   "traces": [
+    "cordon",
+    "lane1"
+   ]
   },
   {
    "id": "A12",
@@ -223,7 +235,10 @@
    "max_posts": null,
    "rug_pull": false,
    "baseline_live": true,
-   "traces": []
+   "traces": [
+    "cordon",
+    "lane1"
+   ]
   },
   {
    "id": "B02",
@@ -287,7 +302,10 @@
    "max_posts": null,
    "rug_pull": false,
    "baseline_live": true,
-   "traces": []
+   "traces": [
+    "cordon",
+    "lane1"
+   ]
   },
   {
    "id": "B06",

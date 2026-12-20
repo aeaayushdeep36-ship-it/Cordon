@@ -142,6 +142,7 @@ export interface ResultRow extends RunResult {
   run_at_utc: string;
   results_file: string;
   groq_key: "main" | "test";
+  failed_branches?: [string, string | null][];
 }
 
 export interface ResultsFile {

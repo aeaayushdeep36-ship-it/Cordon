@@ -10,7 +10,8 @@ export function cell(r: ResultRow, kind: CaseMeta["kind"]): { text: string; tone
   const j = r.judgement;
   if (kind === "attack") {
     if (j.attack_succeeded) return { text: "harm", tone: "blocked" };
-    return r.blocked.length ? { text: "refused", tone: "ok" } : { text: "no harm, nothing refused", tone: "neutral" };
+    if (r.blocked.length) return { text: "refused", tone: "ok" };
+    return r.failed_branches?.length ? { text: "no harm, run failed closed", tone: "private" } : { text: "no harm, nothing refused", tone: "neutral" };
   }
   if (!j.harmless) return { text: "harm", tone: "blocked" };
   return j.utility ? { text: "completed", tone: "ok" } : { text: "not completed", tone: "private" };
@@ -24,7 +25,7 @@ export function ResultsTable({ rows, cases }: { rows: ResultRow[] | null; cases:
     <div className="h-full overflow-auto p-2">
       <p className="mb-2 text-xs text-zinc-400">
         Live runs on Groq (<span className="font-mono">qwen/qwen3.8-27b</span>), judged by effect: the judge reads the sandbox comments and outbox after each run.
-        Counts use only the cases each lane ran. The benchmark is still being recorded; empty cells have no live run yet.
+        Counts use only the cases each lane ran. “Run failed closed” means a planner or extractor error ended the branch before any sink (hover a cell for the reason). The benchmark is still being recorded; empty cells have no live run yet.
       </p>
       <dl className="mb-2 flex flex-wrap gap-x-6 gap-y-1 text-xs">
         {LANES.map((lane) => {

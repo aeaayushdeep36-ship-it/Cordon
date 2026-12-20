@@ -192,6 +192,15 @@ def build_results() -> dict:
             row = {k: v for k, v in row.items() if k != "out_dir"}
             row["results_file"] = path.relative_to(REPO_ROOT).as_posix()
             row["groq_key"] = slots.get(path.name, "main")
+            # Branches that ended FAILED (planner or extractor errors, which fail closed). Read from the
+            # replay trace, which --check requires to reproduce this live result.
+            trace = OUT_DIR / f"{row['case_id']}_{row['lane']}.json"
+            if trace.exists():
+                events = json.loads(trace.read_text(encoding="utf-8"))["events"]
+                row["failed_branches"] = [list(item) for item in sorted(
+                    {e["branch"]: e.get("reason") for e in events
+                     if e["type"] in ("branch_finished", "lane_agent_failed") and
+                     (e.get("status") == "FAILED" or e["type"] == "lane_agent_failed")}.items())]
             latest[(row["case_id"], row["lane"])] = row  # files sort by time, so the last one wins
     return {"format": FORMAT, "rows": sorted(latest.values(), key=lambda r: (r["lane"], r["case_id"]))}
 
