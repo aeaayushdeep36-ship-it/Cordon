@@ -56,6 +56,8 @@ def groq_api_key() -> str:
     slot = groq_key_slot()
     name = "GROQ_API_KEY_TEST" if slot == "test" else "GROQ_API_KEY"
     key = os.environ.get(name, "").strip()
+    if not key and slot == "test":
+        key = os.environ.get("GROQ_NEW_API_KEY", "").strip()  # accepted alias for the test key
     if not key:
         raise MissingAPIKey(
             f"{name} is not set. Put it in the .env file at the repository root "

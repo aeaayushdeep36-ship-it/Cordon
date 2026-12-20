@@ -5,7 +5,7 @@ import { CaseHeader } from "./components/CaseHeader";
 import { GateModal } from "./components/GateModal";
 import { LanePanel } from "./components/LanePanel";
 import { TopBar, type Mode } from "./components/TopBar";
-import { WireStrip } from "./components/WireStrip";
+import { ProofDrawer, type TabId } from "./components/proof/ProofDrawer";
 import { loadBundle, loadIndex } from "./lib/api";
 import { budgetUsage } from "./lib/derive";
 import { useTracePlayer } from "./lib/player";
@@ -14,6 +14,12 @@ import { LANES, type CaseMeta, type GateCard, type Lane, type TraceBundle, type 
 
 type Bundles = Partial<Record<Lane, TraceBundle>>;
 const isGate = (e: TraceEvent) => e.type === "branch_frozen";
+
+/** Ledger rows written up to the last visible event, so the table fills in with the replay. */
+function ledgerSoFar(rows: TraceBundle["ledger"], visible: TraceEvent[]) {
+  const until = visible.at(-1)?.ts ?? 0;
+  return rows.filter((r) => r.created_at <= until).map((r) => (r.updated_at > until ? { ...r, state: "RESERVED" as const } : r));
+}
 
 function initialCase(): string {
   return new URLSearchParams(location.search).get("case") ?? "A01";
@@ -38,6 +44,7 @@ export default function App() {
   const [skipKey, setSkipKey] = useState(0);
   const [serverGate, setServerGate] = useState<GateCard | null>(null);
   const [seenGates, setSeenGates] = useState<ReadonlySet<string>>(new Set());
+  const [tab, setTab] = useState<TabId>(() => (new URLSearchParams(location.search).get("tab") as TabId | null) ?? "strip");
   const server = useServerRun();
 
   useEffect(() => { loadIndex().then(setIndex, (e: unknown) => setLoadError(String(e))); }, []);
@@ -118,10 +125,15 @@ export default function App() {
         <div role="status" className="flex flex-wrap items-center gap-3 border-b border-zinc-800 px-4 py-2 text-sm">
           <button type="button" onClick={() => server.start(meta.id)} disabled={server.status === "waking" || server.status === "running" || !meta.traces?.includes("cordon")}
             className="rounded bg-zinc-100 px-3 py-1 text-sm font-medium text-zinc-900 disabled:opacity-50">
-            Run {meta.id} on the backend
+            Run {meta.id} with recorded model outputs
+          </button>
+          <button type="button" onClick={() => server.start(meta.id, "live")} disabled={server.status === "waking" || server.status === "running"}
+            className="rounded border border-zinc-600 px-3 py-1 text-sm text-zinc-100 disabled:opacity-50">
+            Run {meta.id} live on Groq
           </button>
           <span className="text-zinc-400">
-            {server.status === "idle" && "Runs the Cordon lane on the backend with the recorded model outputs (no API quota). You decide the Human Gate."}
+            {server.notice && <span className="mr-2 text-amber-300">{server.notice}</span>}
+            {server.status === "idle" && "Runs the Cordon lane on the backend. Recorded model outputs use no API quota; live runs use the leftover free Groq quota and fall back to the recording when it is off or used up. You decide the Human Gate."}
             {server.status === "waking" && "Waking the runtime. The free tier sleeps after 15 minutes and can take about a minute."}
             {server.status === "running" && "Running…"}
             {server.status === "finished" && "Finished."}
@@ -138,8 +150,12 @@ export default function App() {
             {lane === "cordon" && <BranchList events={visible.cordon} onReviewGate={mode === "server" ? reviewGate : undefined} />}
           </LanePanel>
         ))}
-        <section aria-label="Lane 3 wire strip" className="max-h-64 min-h-0 overflow-hidden rounded border border-zinc-800 bg-zinc-900/60 lg:col-span-3">
-          <WireStrip events={visible.cordon} wire={mode === "server" ? null : bundles.cordon?.wire ?? null} />
+        <section aria-label="Proof drawer" className="h-72 min-h-0 overflow-hidden rounded border border-zinc-800 bg-zinc-900/60 lg:col-span-3">
+          <ProofDrawer tab={tab} onTab={setTab} events={visible.cordon} cases={index.cases}
+            wire={mode === "server" ? null : bundles.cordon?.wire ?? null}
+            ledger={mode === "server" ? null : bundles.cordon ? ledgerSoFar(bundles.cordon.ledger, visible.cordon) : null}
+            ledgerNote={mode === "server" ? "The ledger of a server run stays on the backend; its effects show in the budget gauge." : undefined}
+            toolLists={mode === "server" ? undefined : bundles.cordon?.tool_lists} />
         </section>
       </main>
 

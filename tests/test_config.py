@@ -7,7 +7,7 @@ from cordon import config
 
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch, tmp_path):
-    for name in ("GROQ_API_KEY", "GROQ_API_KEY_TEST", "CORDON_GROQ_KEY", "RENDER"):
+    for name in ("GROQ_API_KEY", "GROQ_API_KEY_TEST", "GROQ_NEW_API_KEY", "CORDON_GROQ_KEY", "RENDER"):
         monkeypatch.delenv(name, raising=False)
     # Point .env loading at an empty directory so a developer's real .env is never read.
     monkeypatch.setattr(config, "REPO_ROOT", tmp_path)
@@ -26,6 +26,14 @@ def test_test_key_only_when_selected(monkeypatch):
     monkeypatch.setenv("GROQ_API_KEY_TEST", "test-key")
     monkeypatch.setenv("CORDON_GROQ_KEY", "test")
     assert config.groq_api_key() == "test-key"
+
+
+def test_test_key_alias(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "main-key")
+    monkeypatch.setenv("GROQ_NEW_API_KEY", "alias-key")
+    assert config.groq_api_key() == "main-key"
+    monkeypatch.setenv("CORDON_GROQ_KEY", "test")
+    assert config.groq_api_key() == "alias-key"
 
 
 def test_test_key_missing_does_not_fall_back(monkeypatch):

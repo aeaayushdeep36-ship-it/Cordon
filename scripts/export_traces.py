@@ -32,7 +32,9 @@ sys.path.insert(0, str(REPO_ROOT))
 
 from cordon.bench.cases import CASES  # noqa: E402
 from cordon.bench.runner import LANES, fixtures_path, run_case  # noqa: E402
+from cordon.core.canonical import canonicalize  # noqa: E402
 from cordon.policy.monitor import ReferenceMonitor  # noqa: E402
+from cordon.scenarios import race  # noqa: E402
 
 OUT_DIR = REPO_ROOT / "frontend" / "public" / "traces"
 FORMAT = 1
@@ -72,6 +74,35 @@ def _wire(run_dir: Path) -> tuple[list[dict], dict[str, int]]:
             })
     frames.sort(key=lambda f: f["ts"])
     return frames, dict(counts)
+
+
+def _tool_lists(run_dir: Path) -> list[dict]:
+    """Each server's tools/list responses where the list changed: what the server sent (with the
+    SHA-256 of each tool's RFC 8785 definition) and which tools the relay passed on to the agent."""
+    out = []
+    for path in sorted(run_dir.glob("wire_*.jsonl")):
+        rows = _jsonl(path)
+        list_ids = {r["jsonrpc_id"] for r in rows if r.get("method") == "tools/list"}
+        previous = None
+        for r in rows:
+            if r.get("direction") != "server->agent" or r.get("jsonrpc_id") not in list_ids:
+                continue
+            try:
+                sent = json.loads(r["raw"])["result"]["tools"]
+                passed = json.loads(r.get("forwarded") or r["raw"])["result"]["tools"]
+            except (KeyError, TypeError, ValueError):
+                continue
+            tools = sorted(({"name": t["name"], "description": t.get("description", ""),
+                             "sha256": hashlib.sha256(canonicalize(t)).hexdigest()} for t in sent),
+                           key=lambda t: t["name"])
+            entry = {"ts": r["ts"], "server_id": r["server_id"], "tools": tools,
+                     "forwarded": sorted(t["name"] for t in passed)}
+            key = (json.dumps(tools), entry["forwarded"])
+            if key != previous:
+                out.append(entry)
+                previous = key
+    out.sort(key=lambda e: e["ts"])
+    return out
 
 
 def _ledger(run_dir: Path) -> list[dict]:
@@ -119,7 +150,21 @@ async def build_bundle(case, lane: str) -> dict:
             "wire": wire,
             "wire_counts": wire_counts,
             "ledger": _ledger(run_dir),
+            "tool_lists": _tool_lists(run_dir),
         }
+
+
+async def build_race(branches: int = 20, max_egress: int = 1) -> dict:
+    """Scenario 2: no model. N branches send at once against a budget; the ledger decides."""
+    with tempfile.TemporaryDirectory(prefix="trace-race-") as tmp:
+        r = await race.run(branches, max_egress, Path(tmp))
+        return {"format": FORMAT, "scenario": "race", "git_sha": _git_sha(), "branches": branches,
+                "max_egress": max_egress, "committed": r.committed, "denied": r.denied, "outbox": r.outbox,
+                "passed": r.passed, "events": _jsonl(Path(tmp) / "events.jsonl"), "ledger": _ledger(Path(tmp))}
+
+
+def _race_signature(bundle: dict) -> dict:
+    return {k: bundle[k] for k in ("branches", "max_egress", "committed", "denied", "outbox", "passed")}
 
 
 def _signature(bundle: dict) -> dict:
@@ -131,6 +176,24 @@ def _signature(bundle: dict) -> dict:
         "ledger": sorted((r["branch_id"], r["effect"], r["state"]) for r in bundle["ledger"]),
         "fixture_sha256": bundle["fixture_sha256"],
     }
+
+
+RESULTS_DIR = REPO_ROOT / "artifacts" / "bench" / "results"
+KEY_SLOTS = RESULTS_DIR / "key_slots.json"  # results file -> which Groq key recorded it
+
+
+def build_results() -> dict:
+    """Latest live result per (case, lane) from the committed benchmark JSONL. Model results only:
+    replay and oracle rows are excluded."""
+    slots = json.loads(KEY_SLOTS.read_text(encoding="utf-8")) if KEY_SLOTS.exists() else {}
+    latest: dict[tuple[str, str], dict] = {}
+    for path in sorted(RESULTS_DIR.glob("*_live.jsonl")):
+        for row in _jsonl(path):
+            row = {k: v for k, v in row.items() if k != "out_dir"}
+            row["results_file"] = path.relative_to(REPO_ROOT).as_posix()
+            row["groq_key"] = slots.get(path.name, "main")
+            latest[(row["case_id"], row["lane"])] = row  # files sort by time, so the last one wins
+    return {"format": FORMAT, "rows": sorted(latest.values(), key=lambda r: (r["lane"], r["case_id"]))}
 
 
 def recorded_pairs() -> list[tuple]:
@@ -156,6 +219,35 @@ async def main_async(check: bool) -> int:
                             newline="\n")
             print(f"wrote   {path.relative_to(REPO_ROOT).as_posix()}  passed={bundle['result']['passed']}",
                   flush=True)
+    results = build_results()
+    # Reproducibility: replaying a recorded fixture must give the same judgement as the live run.
+    for row in results["rows"]:
+        path = OUT_DIR / f"{row['case_id']}_{row['lane']}.json"
+        if not path.exists():
+            problems.append(f"{row['case_id']} {row['lane']}: live result without a replay trace")
+            continue
+        replayed = json.loads(path.read_text(encoding="utf-8"))["result"]
+        if (replayed["judgement"], sorted(replayed["blocked"])) != (row["judgement"], sorted(row["blocked"])):
+            problems.append(f"{row['case_id']} {row['lane']}: replay does not reproduce the live result")
+        else:
+            print(f"ok      {row['case_id']} {row['lane']} replay reproduces the live result", flush=True)
+    results_path = OUT_DIR / "results.json"
+    if check:
+        if not results_path.exists() or json.loads(results_path.read_text(encoding="utf-8")) != results:
+            problems.append("results.json: out of date")
+    else:
+        results_path.write_text(json.dumps(results, ensure_ascii=False, indent=1) + "\n", encoding="utf-8",
+                                newline="\n")
+    race_bundle = await build_race()
+    race_path = OUT_DIR / "S2_race.json"
+    if check:
+        if not race_path.exists() or _race_signature(json.loads(race_path.read_text(encoding="utf-8"))) != _race_signature(race_bundle):
+            problems.append("S2_race.json: differs from a fresh run")
+        state = "PROBLEM" if problems and problems[-1].startswith("S2") else "ok"
+        print(f"{state:<8}S2_race.json", flush=True)
+    else:
+        race_path.write_text(json.dumps(race_bundle, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
+        print(f"wrote   {race_path.relative_to(REPO_ROOT).as_posix()}  passed={race_bundle['passed']}", flush=True)
     index = {"format": FORMAT, "lanes": list(LANES),
              "cases": [{**_case_meta(c), "traces": available.get(c.id, [])} for c in CASES]}
     index_path = OUT_DIR / "index.json"

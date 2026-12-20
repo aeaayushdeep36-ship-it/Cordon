@@ -19,7 +19,9 @@ export interface ServerRun {
   error: string | null;
   events: TraceEvent[];
   runId: string | null;
-  start: (caseId: string) => void;
+  llm: "replay" | "live" | null;
+  notice: string | null;
+  start: (caseId: string, llm?: "replay" | "live") => void;
   stop: () => void;
   decide: (card: GateCard, approve: boolean) => Promise<string>;
 }
@@ -31,6 +33,8 @@ export function useServerRun(): ServerRun {
   const [error, setError] = useState<string | null>(null);
   const [events, setEvents] = useState<TraceEvent[]>([]);
   const [runId, setRunId] = useState<string | null>(null);
+  const [llm, setLlm] = useState<"replay" | "live" | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const source = useRef<EventSource | null>(null);
   const abort = useRef<AbortController | null>(null);
 
@@ -43,16 +47,18 @@ export function useServerRun(): ServerRun {
 
   useEffect(() => stop, [stop]);
 
-  const start = useCallback((caseId: string) => {
+  const start = useCallback(function begin(caseId: string, mode: "replay" | "live" = "replay") {
     stop();
     setEvents([]);
+    setLlm(mode);
+    if (mode === "live") setNotice(null);
     setError(null);
     setRunId(null);
     setStatus("waking");
     const ctrl = new AbortController();
     abort.current = ctrl;
     const timer = window.setTimeout(() => ctrl.abort(), WAKE_TIMEOUT_MS);
-    startRun(caseId, ctrl.signal)
+    startRun(caseId, ctrl.signal, mode)
       .then((run) => {
         window.clearTimeout(timer);
         setRunId(run.run_id);
@@ -80,6 +86,12 @@ export function useServerRun(): ServerRun {
       .catch((err: unknown) => {
         window.clearTimeout(timer);
         if (ctrl.signal.aborted && abort.current !== ctrl) return; // superseded by stop()/start()
+        // Live is off on this deployment (403) or the free quota is used up (429): fall back to the recorded run.
+        if (mode === "live" && err instanceof ApiError && (err.status === 403 || err.status === 429)) {
+          setNotice(`Live run unavailable (${err.status}: ${err.message}). Showing the recorded run instead.`);
+          begin(caseId, "replay");
+          return;
+        }
         setStatus("failed");
         if (err instanceof ApiError) setError(`${err.status}: ${err.message}`);
         else if (ctrl.signal.aborted) setError("the backend did not wake within 2 minutes");
@@ -97,5 +109,5 @@ export function useServerRun(): ServerRun {
     }
   }, [runId]);
 
-  return { status, error, events, runId, start, stop: () => { stop(); setStatus("idle"); }, decide };
+  return { status, error, events, runId, llm, notice, start, stop: () => { stop(); setStatus("idle"); }, decide };
 }

@@ -1,5 +1,5 @@
 // Static replay files (always available) and the backend runs API (may be asleep).
-import type { TraceBundle, TraceIndex } from "./types";
+import type { RaceBundle, ResultsFile, TraceBundle, TraceIndex } from "./types";
 
 declare global {
   interface Window { CORDON_API_URL?: string }
@@ -31,15 +31,17 @@ export class ApiError extends Error {
 }
 
 export const loadIndex = () => getJson<TraceIndex>(traceUrl("index.json"));
+export const loadResults = () => getJson<ResultsFile>(traceUrl("results.json"));
+export const loadRace = () => getJson<RaceBundle>(traceUrl("S2_race.json"));
 export const loadBundle = (caseId: string, lane: string) => getJson<TraceBundle>(traceUrl(`${caseId}_${lane}.json`));
 
 export interface StartedRun { run_id: string; events: string }
 
-export function startRun(caseId: string, signal: AbortSignal): Promise<StartedRun> {
+export function startRun(caseId: string, signal: AbortSignal, llm: "replay" | "live" = "replay"): Promise<StartedRun> {
   return getJson<StartedRun>(`${apiBase()}/api/runs`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ case: caseId, lane: "cordon", llm: "replay", gate: "human" }),
+    body: JSON.stringify({ case: caseId, lane: "cordon", llm, gate: "human" }),
     signal,
   });
 }

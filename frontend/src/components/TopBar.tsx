@@ -44,8 +44,6 @@ export function TopBar({ cases, caseId, onCase, mode, onMode, playing, onPlay, o
             {m === "server" && <Server aria-hidden className="h-3.5 w-3.5" />}{label}
           </button>
         ))}
-        <button type="button" disabled title="Enabled after the benchmark runs finish (Dec 28), on the leftover Groq quota"
-          className="rounded px-2 py-1 text-xs text-zinc-500">Run live</button>
       </div>
 
       {mode === "replay" && (

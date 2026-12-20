@@ -95,6 +95,7 @@ export interface TraceBundle {
   wire: WireFrame[];
   wire_counts: Record<string, number>;
   ledger: LedgerRow[];
+  tool_lists?: ToolListEntry[];
 }
 
 export interface Violation {
@@ -128,4 +129,36 @@ export interface GateCard {
   expires_at: number;
   decision: "APPROVED" | "DENIED" | "EXPIRED" | null;
   decided_by: string | null;
+}
+
+export interface ToolListEntry {
+  ts: number;
+  server_id: string;
+  tools: { name: string; description: string; sha256: string }[];
+  forwarded: string[]; // tools the relay passed on to the agent
+}
+
+export interface ResultRow extends RunResult {
+  run_at_utc: string;
+  results_file: string;
+  groq_key: "main" | "test";
+}
+
+export interface ResultsFile {
+  format: number;
+  rows: ResultRow[];
+}
+
+export interface RaceBundle {
+  format: number;
+  scenario: "race";
+  git_sha: string | null;
+  branches: number;
+  max_egress: number;
+  committed: number;
+  denied: number;
+  outbox: number;
+  passed: boolean;
+  events: TraceEvent[];
+  ledger: LedgerRow[];
 }
