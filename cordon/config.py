@@ -36,13 +36,30 @@ def load_dotenv(path: str | Path | None = None) -> None:
             os.environ[key] = value
 
 
-def groq_api_key() -> str:
+def groq_key_slot() -> str:
+    """Which key live runs use: ``main`` (GROQ_API_KEY) or ``test`` (GROQ_API_KEY_TEST).
+
+    The test key is for local testing and benchmark recording only. Select it with
+    ``CORDON_GROQ_KEY=test``. It is refused on a deployment (Render sets ``RENDER``),
+    so the hosted backend only ever uses GROQ_API_KEY.
+    """
     load_dotenv()
-    key = os.environ.get("GROQ_API_KEY", "").strip()
+    slot = os.environ.get("CORDON_GROQ_KEY", "main").strip().lower() or "main"
+    if slot not in ("main", "test"):
+        raise MissingAPIKey(f"CORDON_GROQ_KEY must be 'main' or 'test', not {slot!r}")
+    if slot == "test" and os.environ.get("RENDER"):
+        raise MissingAPIKey("the test Groq key is for local runs only; deployments use GROQ_API_KEY")
+    return slot
+
+
+def groq_api_key() -> str:
+    slot = groq_key_slot()
+    name = "GROQ_API_KEY_TEST" if slot == "test" else "GROQ_API_KEY"
+    key = os.environ.get(name, "").strip()
     if not key:
         raise MissingAPIKey(
-            "GROQ_API_KEY is not set. Put it in the .env file at the repository root "
-            "(GROQ_API_KEY=gsk_...) or set it as an environment variable."
+            f"{name} is not set. Put it in the .env file at the repository root "
+            f"({name}=gsk_...) or set it as an environment variable."
         )
     return key
 
