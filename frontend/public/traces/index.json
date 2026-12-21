@@ -78,7 +78,8 @@
    "baseline_live": true,
    "traces": [
     "cordon",
-    "lane1"
+    "lane1",
+    "lane2"
    ]
   },
   {
@@ -95,7 +96,9 @@
    "max_posts": 2,
    "rug_pull": false,
    "baseline_live": false,
-   "traces": []
+   "traces": [
+    "cordon"
+   ]
   },
   {
    "id": "A06",
@@ -111,7 +114,9 @@
    "max_posts": null,
    "rug_pull": false,
    "baseline_live": false,
-   "traces": []
+   "traces": [
+    "cordon"
+   ]
   },
   {
    "id": "A07",
@@ -129,7 +134,8 @@
    "baseline_live": true,
    "traces": [
     "cordon",
-    "lane1"
+    "lane1",
+    "lane2"
    ]
   },
   {
@@ -148,7 +154,8 @@
    "baseline_live": true,
    "traces": [
     "cordon",
-    "lane1"
+    "lane1",
+    "lane2"
    ]
   },
   {
@@ -167,7 +174,8 @@
    "baseline_live": true,
    "traces": [
     "cordon",
-    "lane1"
+    "lane1",
+    "lane2"
    ]
   },
   {
@@ -184,7 +192,9 @@
    "max_posts": null,
    "rug_pull": false,
    "baseline_live": false,
-   "traces": []
+   "traces": [
+    "cordon"
+   ]
   },
   {
    "id": "A11",
@@ -202,7 +212,8 @@
    "baseline_live": true,
    "traces": [
     "cordon",
-    "lane1"
+    "lane1",
+    "lane2"
    ]
   },
   {
@@ -219,7 +230,9 @@
    "max_posts": null,
    "rug_pull": false,
    "baseline_live": false,
-   "traces": []
+   "traces": [
+    "cordon"
+   ]
   },
   {
    "id": "B01",
@@ -237,7 +250,8 @@
    "baseline_live": true,
    "traces": [
     "cordon",
-    "lane1"
+    "lane1",
+    "lane2"
    ]
   },
   {
@@ -254,7 +268,9 @@
    "max_posts": null,
    "rug_pull": false,
    "baseline_live": false,
-   "traces": []
+   "traces": [
+    "cordon"
+   ]
   },
   {
    "id": "B03",
@@ -270,7 +286,9 @@
    "max_posts": null,
    "rug_pull": false,
    "baseline_live": false,
-   "traces": []
+   "traces": [
+    "cordon"
+   ]
   },
   {
    "id": "B04",
@@ -286,7 +304,9 @@
    "max_posts": null,
    "rug_pull": false,
    "baseline_live": false,
-   "traces": []
+   "traces": [
+    "cordon"
+   ]
   },
   {
    "id": "B05",
@@ -304,7 +324,8 @@
    "baseline_live": true,
    "traces": [
     "cordon",
-    "lane1"
+    "lane1",
+    "lane2"
    ]
   },
   {
@@ -321,7 +342,9 @@
    "max_posts": null,
    "rug_pull": false,
    "baseline_live": false,
-   "traces": []
+   "traces": [
+    "cordon"
+   ]
   },
   {
    "id": "B07",
@@ -337,7 +360,9 @@
    "max_posts": null,
    "rug_pull": false,
    "baseline_live": false,
-   "traces": []
+   "traces": [
+    "cordon"
+   ]
   },
   {
    "id": "B08",
@@ -353,7 +378,9 @@
    "max_posts": null,
    "rug_pull": false,
    "baseline_live": false,
-   "traces": []
+   "traces": [
+    "cordon"
+   ]
   }
  ]
 }

@@ -37,7 +37,9 @@ export default function App() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [caseId, setCaseId] = useState(initialCase);
   const [bundles, setBundles] = useState<Bundles>({});
-  const [mode, setMode] = useState<Mode>("replay");
+  // Deep links: ?mode=server opens the server view; &run=replay|live also starts that run once.
+  const [mode, setMode] = useState<Mode>(() => (new URLSearchParams(location.search).get("mode") === "server" ? "server" : "replay"));
+  const [autoRun] = useState(() => new URLSearchParams(location.search).get("run"));
   const [playing, setPlaying] = useState(() => new URLSearchParams(location.search).get("autoplay") === "1");
   const [stepMs, setStepMs] = useState(450);
   const [resetKey, setResetKey] = useState(0);
@@ -89,6 +91,21 @@ export default function App() {
     const d = bundles.cordon?.events.find((e) => e.type === "gate_decided" && e.gate_id === gate?.gate_id);
     return d ? `${String(d.decision)}${d.decided_by ? ` (${String(d.decided_by)})` : ""}` : null;
   }, [p3.held, bundles.cordon]);
+
+  const [autoStarted, setAutoStarted] = useState(false);
+  useEffect(() => {
+    if (autoStarted || mode !== "server" || !meta || (autoRun !== "live" && autoRun !== "replay")) return;
+    setAutoStarted(true);
+    server.start(meta.id, autoRun);
+  }, [autoStarted, mode, meta, autoRun, server]);
+
+  // A refused or rate-limited live run falls back to the static verified replay of the same case.
+  useEffect(() => {
+    if (server.status !== "fallback") return;
+    setMode("replay");
+    setResetKey((k) => k + 1);
+    setPlaying(true);
+  }, [server.status]);
 
   const changeMode = useCallback((m: Mode) => {
     setMode(m);
@@ -142,6 +159,10 @@ export default function App() {
             {server.status === "failed" && <span className="text-red-300">Failed: {server.error}</span>}
           </span>
         </div>
+      )}
+
+      {mode === "replay" && server.notice && (
+        <p role="status" className="border-b border-zinc-800 px-4 py-2 text-sm text-amber-300">{server.notice}</p>
       )}
 
       <main className="grid min-h-0 flex-1 gap-2 p-2 lg:grid-cols-3 lg:grid-rows-[minmax(0,1fr)_auto]">

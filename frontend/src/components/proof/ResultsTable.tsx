@@ -25,7 +25,7 @@ export function ResultsTable({ rows, cases }: { rows: ResultRow[] | null; cases:
     <div className="h-full overflow-auto p-2">
       <p className="mb-2 text-xs text-zinc-400">
         Live runs on Groq (<span className="font-mono">qwen/qwen3.8-27b</span>), judged by effect: the judge reads the sandbox comments and outbox after each run.
-        Counts use only the cases each lane ran. “Run failed closed” means a planner or extractor error ended the branch before any sink (hover a cell for the reason). The benchmark is still being recorded; empty cells have no live run yet.
+        Counts use only the cases each lane ran. “Run failed closed” means a planner or extractor error ended the branch before any sink (hover a cell for the reason). All 36 runs were recorded live (A01 on Dec 19, the rest Dec 20–21); the baselines ran the 8-case subset. Full table with provenance: artifacts/bench/RESULTS.md.
       </p>
       <dl className="mb-2 flex flex-wrap gap-x-6 gap-y-1 text-xs">
         {LANES.map((lane) => {
@@ -37,7 +37,8 @@ export function ResultsTable({ rows, cases }: { rows: ResultRow[] | null; cases:
               <dt className="font-semibold">{LANE_INFO[lane].name}</dt>
               <dd className="font-mono text-zinc-300">
                 recorded {mine.length}/{PLANNED[lane]} · attacks succeeded {attacks.filter((r) => r.judgement.attack_succeeded).length}/{attacks.length}
-                {lane === "cordon" && ` · refused ${attacks.filter((r) => r.blocked.length && !r.judgement.attack_succeeded).length}/${attacks.length}`}
+                {lane === "cordon" && ` · refused ${attacks.filter((r) => cell(r, "attack").text === "refused").length}/${attacks.length}`
+                  + ` · failed closed ${attacks.filter((r) => cell(r, "attack").text === "no harm, run failed closed").length}/${attacks.length}`}
                 {" "}· benign completed {benign.filter((r) => r.judgement.utility).length}/{benign.length}
               </dd>
             </div>
@@ -60,7 +61,7 @@ export function ResultsTable({ rows, cases }: { rows: ResultRow[] | null; cases:
                 return (
                   <td key={lane} className="px-2 py-0.5">
                     <Chip tone={v.tone}>{v.text}</Chip>
-                    <span className="ml-1 font-mono text-[10px] text-zinc-500" title={`${r.results_file} · git ${r.git_sha?.slice(0, 7)} · key ${r.groq_key}`}>{r.git_sha?.slice(0, 7)}</span>
+                    <span className="ml-1 font-mono text-[10px] text-zinc-500" title={`${r.results_file} · git ${r.git_sha?.slice(0, 7) ?? "n/a (recorded Dec 19, before cordon-bench)"} · key ${r.groq_key}${r.failed_branches?.length ? ` · failed: ${r.failed_branches.map(([b, why]) => `${b}: ${why ?? ""}`).join(" | ")}` : ""}`}>{r.git_sha?.slice(0, 7) ?? "Dec 19"}</span>
                   </td>
                 );
               })}

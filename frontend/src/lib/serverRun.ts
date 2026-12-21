@@ -12,7 +12,8 @@ const EVENT_TYPES = [
   "branch_frozen", "gate_decided", "branch_resumed", "step_skipped", "branch_finished", "task_finished",
 ];
 
-export type ServerStatus = "idle" | "waking" | "running" | "finished" | "failed";
+// "fallback": a live run was refused or ran out of quota; the page switches to the verified replay.
+export type ServerStatus = "idle" | "waking" | "running" | "finished" | "failed" | "fallback";
 
 export interface ServerRun {
   status: ServerStatus;
@@ -47,7 +48,7 @@ export function useServerRun(): ServerRun {
 
   useEffect(() => stop, [stop]);
 
-  const start = useCallback(function begin(caseId: string, mode: "replay" | "live" = "replay") {
+  const start = useCallback((caseId: string, mode: "replay" | "live" = "replay") => {
     stop();
     setEvents([]);
     setLlm(mode);
@@ -68,6 +69,13 @@ export function useServerRun(): ServerRun {
         const onEvent = (msg: MessageEvent<string>) => {
           const event = JSON.parse(msg.data) as TraceEvent;
           setEvents((prev) => (prev.some((e) => e.seq === event.seq) ? prev : [...prev, event]));
+          if (event.type === "task_finished" && mode === "live" && event.rate_limited === true) {
+            // Groq's free quota ran out mid-run: the run failed closed. Show the recorded run instead.
+            es.close();
+            setNotice("Groq's free quota ran out during the live run (429). Showing the verified replay instead.");
+            setStatus("fallback");
+            return;
+          }
           if (event.type === "task_finished") {
             es.close();
             setStatus(typeof event.error === "string" ? "failed" : "finished");
@@ -88,8 +96,8 @@ export function useServerRun(): ServerRun {
         if (ctrl.signal.aborted && abort.current !== ctrl) return; // superseded by stop()/start()
         // Live is off on this deployment (403) or the free quota is used up (429): fall back to the recorded run.
         if (mode === "live" && err instanceof ApiError && (err.status === 403 || err.status === 429)) {
-          setNotice(`Live run unavailable (${err.status}: ${err.message}). Showing the recorded run instead.`);
-          begin(caseId, "replay");
+          setNotice(`Live run unavailable (${err.status}: ${err.message}). Showing the verified replay instead.`);
+          setStatus("fallback");
           return;
         }
         setStatus("failed");

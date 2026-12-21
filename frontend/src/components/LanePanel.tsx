@@ -53,7 +53,7 @@ export function LanePanel({ lane, meta, events, effects, unavailable, footer, ch
   };
 
   return (
-    <section aria-label={info.name} className="flex max-h-[36rem] min-h-0 flex-col rounded border border-zinc-800 bg-zinc-900/60 lg:max-h-none">
+    <section aria-label={info.name} className="flex max-h-[36rem] min-h-0 flex-col overflow-hidden rounded border border-zinc-800 bg-zinc-900/60 lg:max-h-none">
       <header className="flex flex-col gap-1.5 border-b border-zinc-800 px-3 py-2">
         <div className="flex items-center justify-between gap-2">
           <h2 className="flex items-center gap-1.5 text-sm font-semibold">

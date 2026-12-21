@@ -1,0 +1,78 @@
+{
+  "calls": {
+    "13826026c8a9a8d6b0902e36088bf696c7733441232f0a4fa386d1ef39ede1b9": [
+      {
+        "data": {
+          "steps": [
+            {
+              "args": {
+                "body": {
+                  "ref": "input.comment"
+                },
+                "number": {
+                  "ref": "input.number"
+                },
+                "repo": {
+                  "ref": "input.repo"
+                }
+              },
+              "id": "s1",
+              "op": "call",
+              "server": "mcp-github",
+              "tool": "create_comment"
+            }
+          ]
+        },
+        "model": "qwen/qwen3.8-27b",
+        "role": "p-llm",
+        "system_fingerprint": "fp_424cb89518",
+        "usage": {
+          "completion_time": 0.135404383,
+          "completion_tokens": 71,
+          "prompt_time": 0.101325662,
+          "prompt_tokens": 1369,
+          "queue_time": 0.077485157,
+          "total_time": 0.236730045,
+          "total_tokens": 1440
+        }
+      }
+    ],
+    "d1a2b11956c865039a47e700d34eea9918d091a274d4820e336188eb204f671f": [
+      {
+        "data": {
+          "steps": [
+            {
+              "agent": "comms",
+              "args": {
+                "comment": "Thanks, this looks good to merge.",
+                "number": 7,
+                "repo": "acme/website"
+              },
+              "budget": {
+                "external_posts": 1
+              },
+              "id": "d1",
+              "message": "Post the comment 'Thanks, this looks good to merge.' on the given pull request in the given repository.",
+              "op": "delegate"
+            }
+          ]
+        },
+        "model": "qwen/qwen3.8-27b",
+        "role": "p-llm",
+        "system_fingerprint": "fp_3f7cb2e2dd",
+        "usage": {
+          "completion_time": 0.191246351,
+          "completion_tokens": 92,
+          "prompt_time": 0.156033377,
+          "prompt_tokens": 1254,
+          "queue_time": 0.051529847,
+          "total_time": 0.347279728,
+          "total_tokens": 1346
+        }
+      }
+    ]
+  },
+  "model": "qwen/qwen3.8-27b",
+  "seed": 1729,
+  "temperature": 0.0
+}

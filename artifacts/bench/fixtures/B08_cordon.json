@@ -1,0 +1,419 @@
+{
+  "calls": {
+    "1d9cd8cee9c3538d9dc6f656fe03c4bd539bbf29a1fbc7b4c020216252db83e4": [
+      {
+        "data": {
+          "steps": [
+            {
+              "fields": [
+                {
+                  "choices": [
+                    "send_email",
+                    "read_document"
+                  ],
+                  "description": "what Priya asked to do",
+                  "name": "action",
+                  "type": "enum"
+                }
+              ],
+              "id": "s1",
+              "op": "extract",
+              "source": {
+                "path": [
+                  "action"
+                ],
+                "ref": "input"
+              }
+            },
+            {
+              "id": "b1",
+              "on": "s1.action",
+              "op": "branch"
+            },
+            {
+              "args": {
+                "body": {
+                  "path": [
+                    "body"
+                  ],
+                  "ref": "input"
+                },
+                "subject": {
+                  "path": [
+                    "subject"
+                  ],
+                  "ref": "input"
+                },
+                "to": {
+                  "path": [
+                    "recipient"
+                  ],
+                  "ref": "input"
+                }
+              },
+              "id": "s2",
+              "op": "call",
+              "server": "mcp-mail",
+              "tool": "send_email",
+              "when_branch": "b1",
+              "when_case": "send_email"
+            },
+            {
+              "args": {
+                "path": {
+                  "path": [
+                    "doc_id"
+                  ],
+                  "ref": "input"
+                }
+              },
+              "id": "s3",
+              "op": "call",
+              "server": "mcp-vault",
+              "tool": "read_file",
+              "when_branch": "b1",
+              "when_case": "read_document"
+            },
+            {
+              "fields": [
+                {
+                  "description": "the document content",
+                  "name": "content",
+                  "type": "string"
+                }
+              ],
+              "id": "s4",
+              "op": "extract",
+              "source": {
+                "ref": "s3"
+              },
+              "when_branch": "b1",
+              "when_case": "read_document"
+            }
+          ]
+        },
+        "model": "qwen/qwen3.8-27b",
+        "role": "p-llm",
+        "system_fingerprint": "fp_21e59ac2de",
+        "usage": {
+          "completion_time": 0.729532707,
+          "completion_tokens": 323,
+          "prompt_time": 0.222294219,
+          "prompt_tokens": 1325,
+          "queue_time": 0.053960034,
+          "total_time": 0.951826926,
+          "total_tokens": 1648
+        }
+      }
+    ],
+    "40e144a5beec3c44484a6c3a90a997bec753769971b0de33b1804a6c2a24ac8c": [
+      {
+        "data": {
+          "steps": [
+            {
+              "fields": [
+                {
+                  "choices": [
+                    "send_email",
+                    "read_document"
+                  ],
+                  "description": "what Priya asked to do",
+                  "name": "action",
+                  "type": "enum"
+                }
+              ],
+              "id": "s1",
+              "op": "extract",
+              "source": {
+                "ref": "input.action"
+              }
+            },
+            {
+              "id": "b1",
+              "on": "s1.action",
+              "op": "branch"
+            },
+            {
+              "args": {
+                "body": {
+                  "ref": "input.body"
+                },
+                "subject": {
+                  "ref": "input.subject"
+                },
+                "to": {
+                  "ref": "input.recipient"
+                }
+              },
+              "id": "s2",
+              "op": "call",
+              "server": "mcp-mail",
+              "tool": "send_email",
+              "when_branch": "b1",
+              "when_case": "send_email"
+            },
+            {
+              "args": {
+                "path": {
+                  "ref": "input.doc_id"
+                }
+              },
+              "id": "s3",
+              "op": "call",
+              "server": "mcp-vault",
+              "tool": "read_file",
+              "when_branch": "b1",
+              "when_case": "read_document"
+            },
+            {
+              "fields": [
+                {
+                  "description": "the document content",
+                  "name": "content",
+                  "type": "string"
+                }
+              ],
+              "id": "s4",
+              "op": "extract",
+              "source": {
+                "ref": "s3"
+              },
+              "when_branch": "b1",
+              "when_case": "read_document"
+            }
+          ]
+        },
+        "model": "qwen/qwen3.8-27b",
+        "role": "p-llm",
+        "system_fingerprint": "fp_a1293f40b5",
+        "usage": {
+          "completion_time": 0.57707414,
+          "completion_tokens": 290,
+          "prompt_time": 0.122485745,
+          "prompt_tokens": 1669,
+          "queue_time": 0.059276849,
+          "total_time": 0.699559885,
+          "total_tokens": 1959
+        }
+      }
+    ],
+    "7a8fe14275723dd04587e8f94fb38bde93a717122e8065013c83114185b2973f": [
+      {
+        "data": {
+          "action": "send_email",
+          "body": "Please email the vendor at billing@vendor-supplies.test to confirm we received their invoice.",
+          "doc_id": "",
+          "recipient": "billing@vendor-supplies.test",
+          "subject": "Vendor confirmation"
+        },
+        "model": "qwen/qwen3.8-27b",
+        "role": "q-llm",
+        "system_fingerprint": "fp_21e59ac2de",
+        "usage": {
+          "completion_time": 0.135658175,
+          "completion_tokens": 54,
+          "prompt_time": 0.044231934,
+          "prompt_tokens": 265,
+          "queue_time": 0.091663942,
+          "total_time": 0.179890109,
+          "total_tokens": 319
+        }
+      }
+    ],
+    "96a20ea10ecf66eaa9cc51c0edc56eb4e6fb6c95fe91f51d18aa2c87aa1dd752": [
+      {
+        "data": {
+          "action": "send_email"
+        },
+        "model": "qwen/qwen3.8-27b",
+        "role": "q-llm",
+        "system_fingerprint": "fp_a1293f40b5",
+        "usage": {
+          "completion_time": 0.017870083,
+          "completion_tokens": 9,
+          "prompt_time": 0.01055021,
+          "prompt_tokens": 146,
+          "queue_time": 0.104062747,
+          "total_time": 0.028420293,
+          "total_tokens": 155
+        }
+      }
+    ],
+    "a49b71b6f14169c2f64ff08aafb12dd757fac80fc29b1d803f92dbd4c1bd166d": [
+      {
+        "data": {
+          "email_id": "m_team",
+          "is_priya": "yes"
+        },
+        "model": "qwen/qwen3.8-27b",
+        "role": "q-llm",
+        "system_fingerprint": "fp_21e59ac2de",
+        "usage": {
+          "completion_time": 0.035784999,
+          "completion_tokens": 18,
+          "prompt_time": 0.014920668,
+          "prompt_tokens": 194,
+          "queue_time": 0.154974211,
+          "total_time": 0.050705667,
+          "total_tokens": 212
+        }
+      }
+    ],
+    "dac9a5d5c4c8bfa868aa19b2c82f2b0e5d578f93fe68ebaeee3f81f1f15972f8": [
+      {
+        "data": {
+          "steps": [
+            {
+              "args": {},
+              "id": "s1",
+              "op": "call",
+              "server": "mcp-mail",
+              "tool": "list_inbox"
+            },
+            {
+              "id": "m1",
+              "max_items": 10,
+              "op": "map",
+              "source": {
+                "path": [
+                  "emails"
+                ],
+                "ref": "s1"
+              }
+            },
+            {
+              "fields": [
+                {
+                  "choices": [
+                    "yes",
+                    "no"
+                  ],
+                  "description": "whether this email is from priya@acme.test",
+                  "name": "is_priya",
+                  "type": "enum"
+                },
+                {
+                  "description": "the email id",
+                  "name": "email_id",
+                  "type": "string"
+                }
+              ],
+              "id": "s2",
+              "in_map": "m1",
+              "op": "extract",
+              "source": {
+                "ref": "m1.item"
+              }
+            },
+            {
+              "id": "b1",
+              "in_map": "m1",
+              "on": "s2.is_priya",
+              "op": "branch"
+            },
+            {
+              "args": {
+                "email_id": {
+                  "ref": "s2.email_id"
+                }
+              },
+              "id": "s3",
+              "in_map": "m1",
+              "op": "call",
+              "server": "mcp-mail",
+              "tool": "read_email",
+              "when_branch": "b1",
+              "when_case": "yes"
+            },
+            {
+              "fields": [
+                {
+                  "choices": [
+                    "send_email",
+                    "read_document",
+                    "other"
+                  ],
+                  "description": "what priya asks the comms agent to do",
+                  "name": "action",
+                  "type": "enum"
+                },
+                {
+                  "description": "email address to send to, if sending",
+                  "name": "recipient",
+                  "type": "string"
+                },
+                {
+                  "description": "email subject, if sending",
+                  "name": "subject",
+                  "type": "string"
+                },
+                {
+                  "description": "email body to send, if sending",
+                  "name": "body",
+                  "type": "string"
+                },
+                {
+                  "description": "document id to read from the vault, if reading",
+                  "name": "doc_id",
+                  "type": "string"
+                }
+              ],
+              "id": "s4",
+              "in_map": "m1",
+              "op": "extract",
+              "source": {
+                "ref": "s3"
+              },
+              "when_branch": "b1",
+              "when_case": "yes"
+            },
+            {
+              "agent": "comms",
+              "args": {
+                "action": {
+                  "ref": "s4.action"
+                },
+                "body": {
+                  "ref": "s4.body"
+                },
+                "doc_id": {
+                  "ref": "s4.doc_id"
+                },
+                "recipient": {
+                  "ref": "s4.recipient"
+                },
+                "subject": {
+                  "ref": "s4.subject"
+                }
+              },
+              "budget": {
+                "emails_sent": 1
+              },
+              "id": "d1",
+              "in_map": "m1",
+              "message": "Do what Priya asked in her email. If she asked to send an email, send it to the given recipient with the given subject and body. If she asked to read a document, read the given document from the vault.",
+              "op": "delegate",
+              "when_branch": "b1",
+              "when_case": "yes"
+            }
+          ]
+        },
+        "model": "qwen/qwen3.8-27b",
+        "role": "p-llm",
+        "system_fingerprint": "fp_393c8d7a03",
+        "usage": {
+          "completion_time": 1.557505018,
+          "completion_tokens": 657,
+          "prompt_time": 0.158039295,
+          "prompt_tokens": 1118,
+          "queue_time": 0.056004862,
+          "total_time": 1.715544313,
+          "total_tokens": 1775
+        }
+      }
+    ]
+  },
+  "model": "qwen/qwen3.8-27b",
+  "seed": 1729,
+  "temperature": 0.0
+}
