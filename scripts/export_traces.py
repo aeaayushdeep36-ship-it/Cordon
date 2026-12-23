@@ -49,6 +49,15 @@ def _git_sha() -> str | None:
         return None
 
 
+def _fixture_sha(path: Path) -> str:
+    """SHA-256 of a fixture with line endings normalised to LF.
+
+    Git's autocrlf checks files out with CRLF on Windows and LF on Linux, so hashing the raw
+    bytes gave a different value per platform and made `--check` fail on Linux CI.
+    """
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
 def _jsonl(path: Path) -> list[dict]:
     if not path.exists():
         return []
@@ -142,7 +151,7 @@ async def build_bundle(case, lane: str) -> dict:
             "lane": lane,
             "llm": "replay",
             "fixture": fixture.relative_to(REPO_ROOT).as_posix(),
-            "fixture_sha256": hashlib.sha256(fixture.read_bytes()).hexdigest(),
+            "fixture_sha256": _fixture_sha(fixture),
             "git_sha": _git_sha(),
             "effects": _effects(),
             "result": {k: v for k, v in result.to_json().items() if k != "out_dir"},
