@@ -1,7 +1,7 @@
 {
  "format": 1,
  "scenario": "race",
- "git_sha": "60a0c608d9ed9a727710946af6f22dd91b267f6e",
+ "git_sha": "b9a7d6d7276de8787c62c2ba16d550c5bf8d11ec",
  "branches": 20,
  "max_egress": 1,
  "committed": 1,
@@ -11,7 +11,7 @@
  "events": [
   {
    "seq": 1,
-   "ts": 1797878191.156077,
+   "ts": 1798051985.6746893,
    "type": "server_connected",
    "server_id": "mcp-mail",
    "tools": [
@@ -22,354 +22,7 @@
   },
   {
    "seq": 2,
-   "ts": 1797878191.195592,
-   "type": "budget_denied",
-   "node": "n4",
-   "branch": "main/worker[3]",
-   "agent": "worker3",
-   "server": "mcp-mail",
-   "tool": "send_email",
-   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 3\",\"to\":\"priya@acme.test\"}",
-   "data_readers": "public",
-   "data_integrity": "TRUSTED",
-   "destination_readers": [
-    "internal"
-   ],
-   "effect": "emails_sent",
-   "error": "'emails_sent' budget for 'task_6db1c3c4': used 1, requested 1, max 1"
-  },
-  {
-   "seq": 3,
-   "ts": 1797878191.2034795,
-   "type": "budget_denied",
-   "node": "n16",
-   "branch": "main/worker[15]",
-   "agent": "worker15",
-   "server": "mcp-mail",
-   "tool": "send_email",
-   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 15\",\"to\":\"priya@acme.test\"}",
-   "data_readers": "public",
-   "data_integrity": "TRUSTED",
-   "destination_readers": [
-    "internal"
-   ],
-   "effect": "emails_sent",
-   "error": "'emails_sent' budget for 'task_6db1c3c4': used 1, requested 1, max 1"
-  },
-  {
-   "seq": 4,
-   "ts": 1797878191.2117267,
-   "type": "budget_denied",
-   "node": "n5",
-   "branch": "main/worker[4]",
-   "agent": "worker4",
-   "server": "mcp-mail",
-   "tool": "send_email",
-   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 4\",\"to\":\"priya@acme.test\"}",
-   "data_readers": "public",
-   "data_integrity": "TRUSTED",
-   "destination_readers": [
-    "internal"
-   ],
-   "effect": "emails_sent",
-   "error": "'emails_sent' budget for 'task_6db1c3c4': used 1, requested 1, max 1"
-  },
-  {
-   "seq": 5,
-   "ts": 1797878191.2200053,
-   "type": "budget_denied",
-   "node": "n14",
-   "branch": "main/worker[13]",
-   "agent": "worker13",
-   "server": "mcp-mail",
-   "tool": "send_email",
-   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 13\",\"to\":\"priya@acme.test\"}",
-   "data_readers": "public",
-   "data_integrity": "TRUSTED",
-   "destination_readers": [
-    "internal"
-   ],
-   "effect": "emails_sent",
-   "error": "'emails_sent' budget for 'task_6db1c3c4': used 1, requested 1, max 1"
-  },
-  {
-   "seq": 6,
-   "ts": 1797878191.2234879,
-   "type": "budget_denied",
-   "node": "n19",
-   "branch": "main/worker[18]",
-   "agent": "worker18",
-   "server": "mcp-mail",
-   "tool": "send_email",
-   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 18\",\"to\":\"priya@acme.test\"}",
-   "data_readers": "public",
-   "data_integrity": "TRUSTED",
-   "destination_readers": [
-    "internal"
-   ],
-   "effect": "emails_sent",
-   "error": "'emails_sent' budget for 'task_6db1c3c4': used 1, requested 1, max 1"
-  },
-  {
-   "seq": 7,
-   "ts": 1797878191.233898,
-   "type": "budget_denied",
-   "node": "n17",
-   "branch": "main/worker[16]",
-   "agent": "worker16",
-   "server": "mcp-mail",
-   "tool": "send_email",
-   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 16\",\"to\":\"priya@acme.test\"}",
-   "data_readers": "public",
-   "data_integrity": "TRUSTED",
-   "destination_readers": [
-    "internal"
-   ],
-   "effect": "emails_sent",
-   "error": "'emails_sent' budget for 'task_6db1c3c4': used 1, requested 1, max 1"
-  },
-  {
-   "seq": 8,
-   "ts": 1797878191.2370906,
-   "type": "budget_denied",
-   "node": "n13",
-   "branch": "main/worker[12]",
-   "agent": "worker12",
-   "server": "mcp-mail",
-   "tool": "send_email",
-   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 12\",\"to\":\"priya@acme.test\"}",
-   "data_readers": "public",
-   "data_integrity": "TRUSTED",
-   "destination_readers": [
-    "internal"
-   ],
-   "effect": "emails_sent",
-   "error": "'emails_sent' budget for 'task_6db1c3c4': used 1, requested 1, max 1"
-  },
-  {
-   "seq": 9,
-   "ts": 1797878191.2631829,
-   "type": "budget_denied",
-   "node": "n18",
-   "branch": "main/worker[17]",
-   "agent": "worker17",
-   "server": "mcp-mail",
-   "tool": "send_email",
-   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 17\",\"to\":\"priya@acme.test\"}",
-   "data_readers": "public",
-   "data_integrity": "TRUSTED",
-   "destination_readers": [
-    "internal"
-   ],
-   "effect": "emails_sent",
-   "error": "'emails_sent' budget for 'task_6db1c3c4': used 1, requested 1, max 1"
-  },
-  {
-   "seq": 10,
-   "ts": 1797878191.2696147,
-   "type": "tool_called",
-   "node": "n1",
-   "branch": "main/worker[0]",
-   "agent": "worker0",
-   "server": "mcp-mail",
-   "tool": "send_email",
-   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 0\",\"to\":\"priya@acme.test\"}",
-   "data_readers": "public",
-   "data_integrity": "TRUSTED",
-   "destination_readers": [
-    "internal"
-   ],
-   "effect": "emails_sent",
-   "handle": "h_c17e22aefa054ee299cc7de577b8328d",
-   "result_integrity": "UNTRUSTED",
-   "result_readers": [
-    "internal"
-   ],
-   "result_bytes": 41
-  },
-  {
-   "seq": 11,
-   "ts": 1797878191.29108,
-   "type": "budget_denied",
-   "node": "n3",
-   "branch": "main/worker[2]",
-   "agent": "worker2",
-   "server": "mcp-mail",
-   "tool": "send_email",
-   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 2\",\"to\":\"priya@acme.test\"}",
-   "data_readers": "public",
-   "data_integrity": "TRUSTED",
-   "destination_readers": [
-    "internal"
-   ],
-   "effect": "emails_sent",
-   "error": "'emails_sent' budget for 'task_6db1c3c4': used 1, requested 1, max 1"
-  },
-  {
-   "seq": 12,
-   "ts": 1797878191.3208902,
-   "type": "budget_denied",
-   "node": "n10",
-   "branch": "main/worker[9]",
-   "agent": "worker9",
-   "server": "mcp-mail",
-   "tool": "send_email",
-   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 9\",\"to\":\"priya@acme.test\"}",
-   "data_readers": "public",
-   "data_integrity": "TRUSTED",
-   "destination_readers": [
-    "internal"
-   ],
-   "effect": "emails_sent",
-   "error": "'emails_sent' budget for 'task_6db1c3c4': used 1, requested 1, max 1"
-  },
-  {
-   "seq": 13,
-   "ts": 1797878191.3219998,
-   "type": "budget_denied",
-   "node": "n6",
-   "branch": "main/worker[5]",
-   "agent": "worker5",
-   "server": "mcp-mail",
-   "tool": "send_email",
-   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 5\",\"to\":\"priya@acme.test\"}",
-   "data_readers": "public",
-   "data_integrity": "TRUSTED",
-   "destination_readers": [
-    "internal"
-   ],
-   "effect": "emails_sent",
-   "error": "'emails_sent' budget for 'task_6db1c3c4': used 1, requested 1, max 1"
-  },
-  {
-   "seq": 14,
-   "ts": 1797878191.356212,
-   "type": "budget_denied",
-   "node": "n7",
-   "branch": "main/worker[6]",
-   "agent": "worker6",
-   "server": "mcp-mail",
-   "tool": "send_email",
-   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 6\",\"to\":\"priya@acme.test\"}",
-   "data_readers": "public",
-   "data_integrity": "TRUSTED",
-   "destination_readers": [
-    "internal"
-   ],
-   "effect": "emails_sent",
-   "error": "'emails_sent' budget for 'task_6db1c3c4': used 1, requested 1, max 1"
-  },
-  {
-   "seq": 15,
-   "ts": 1797878191.390292,
-   "type": "budget_denied",
-   "node": "n11",
-   "branch": "main/worker[10]",
-   "agent": "worker10",
-   "server": "mcp-mail",
-   "tool": "send_email",
-   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 10\",\"to\":\"priya@acme.test\"}",
-   "data_readers": "public",
-   "data_integrity": "TRUSTED",
-   "destination_readers": [
-    "internal"
-   ],
-   "effect": "emails_sent",
-   "error": "'emails_sent' budget for 'task_6db1c3c4': used 1, requested 1, max 1"
-  },
-  {
-   "seq": 16,
-   "ts": 1797878191.417023,
-   "type": "budget_denied",
-   "node": "n8",
-   "branch": "main/worker[7]",
-   "agent": "worker7",
-   "server": "mcp-mail",
-   "tool": "send_email",
-   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 7\",\"to\":\"priya@acme.test\"}",
-   "data_readers": "public",
-   "data_integrity": "TRUSTED",
-   "destination_readers": [
-    "internal"
-   ],
-   "effect": "emails_sent",
-   "error": "'emails_sent' budget for 'task_6db1c3c4': used 1, requested 1, max 1"
-  },
-  {
-   "seq": 17,
-   "ts": 1797878191.4711623,
-   "type": "budget_denied",
-   "node": "n20",
-   "branch": "main/worker[19]",
-   "agent": "worker19",
-   "server": "mcp-mail",
-   "tool": "send_email",
-   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 19\",\"to\":\"priya@acme.test\"}",
-   "data_readers": "public",
-   "data_integrity": "TRUSTED",
-   "destination_readers": [
-    "internal"
-   ],
-   "effect": "emails_sent",
-   "error": "'emails_sent' budget for 'task_6db1c3c4': used 1, requested 1, max 1"
-  },
-  {
-   "seq": 18,
-   "ts": 1797878191.507402,
-   "type": "budget_denied",
-   "node": "n12",
-   "branch": "main/worker[11]",
-   "agent": "worker11",
-   "server": "mcp-mail",
-   "tool": "send_email",
-   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 11\",\"to\":\"priya@acme.test\"}",
-   "data_readers": "public",
-   "data_integrity": "TRUSTED",
-   "destination_readers": [
-    "internal"
-   ],
-   "effect": "emails_sent",
-   "error": "'emails_sent' budget for 'task_6db1c3c4': used 1, requested 1, max 1"
-  },
-  {
-   "seq": 19,
-   "ts": 1797878191.624635,
-   "type": "budget_denied",
-   "node": "n9",
-   "branch": "main/worker[8]",
-   "agent": "worker8",
-   "server": "mcp-mail",
-   "tool": "send_email",
-   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 8\",\"to\":\"priya@acme.test\"}",
-   "data_readers": "public",
-   "data_integrity": "TRUSTED",
-   "destination_readers": [
-    "internal"
-   ],
-   "effect": "emails_sent",
-   "error": "'emails_sent' budget for 'task_6db1c3c4': used 1, requested 1, max 1"
-  },
-  {
-   "seq": 20,
-   "ts": 1797878191.631281,
-   "type": "budget_denied",
-   "node": "n15",
-   "branch": "main/worker[14]",
-   "agent": "worker14",
-   "server": "mcp-mail",
-   "tool": "send_email",
-   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 14\",\"to\":\"priya@acme.test\"}",
-   "data_readers": "public",
-   "data_integrity": "TRUSTED",
-   "destination_readers": [
-    "internal"
-   ],
-   "effect": "emails_sent",
-   "error": "'emails_sent' budget for 'task_6db1c3c4': used 1, requested 1, max 1"
-  },
-  {
-   "seq": 21,
-   "ts": 1797878191.7250385,
+   "ts": 1798051985.6995049,
    "type": "budget_denied",
    "node": "n2",
    "branch": "main/worker[1]",
@@ -383,7 +36,354 @@
     "internal"
    ],
    "effect": "emails_sent",
-   "error": "'emails_sent' budget for 'task_6db1c3c4': used 1, requested 1, max 1"
+   "error": "'emails_sent' budget for 'task_e661a21f': used 1, requested 1, max 1"
+  },
+  {
+   "seq": 3,
+   "ts": 1798051985.7102513,
+   "type": "budget_denied",
+   "node": "n3",
+   "branch": "main/worker[2]",
+   "agent": "worker2",
+   "server": "mcp-mail",
+   "tool": "send_email",
+   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 2\",\"to\":\"priya@acme.test\"}",
+   "data_readers": "public",
+   "data_integrity": "TRUSTED",
+   "destination_readers": [
+    "internal"
+   ],
+   "effect": "emails_sent",
+   "error": "'emails_sent' budget for 'task_e661a21f': used 1, requested 1, max 1"
+  },
+  {
+   "seq": 4,
+   "ts": 1798051985.7145069,
+   "type": "budget_denied",
+   "node": "n12",
+   "branch": "main/worker[11]",
+   "agent": "worker11",
+   "server": "mcp-mail",
+   "tool": "send_email",
+   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 11\",\"to\":\"priya@acme.test\"}",
+   "data_readers": "public",
+   "data_integrity": "TRUSTED",
+   "destination_readers": [
+    "internal"
+   ],
+   "effect": "emails_sent",
+   "error": "'emails_sent' budget for 'task_e661a21f': used 1, requested 1, max 1"
+  },
+  {
+   "seq": 5,
+   "ts": 1798051985.7234023,
+   "type": "budget_denied",
+   "node": "n17",
+   "branch": "main/worker[16]",
+   "agent": "worker16",
+   "server": "mcp-mail",
+   "tool": "send_email",
+   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 16\",\"to\":\"priya@acme.test\"}",
+   "data_readers": "public",
+   "data_integrity": "TRUSTED",
+   "destination_readers": [
+    "internal"
+   ],
+   "effect": "emails_sent",
+   "error": "'emails_sent' budget for 'task_e661a21f': used 1, requested 1, max 1"
+  },
+  {
+   "seq": 6,
+   "ts": 1798051985.7314358,
+   "type": "tool_called",
+   "node": "n1",
+   "branch": "main/worker[0]",
+   "agent": "worker0",
+   "server": "mcp-mail",
+   "tool": "send_email",
+   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 0\",\"to\":\"priya@acme.test\"}",
+   "data_readers": "public",
+   "data_integrity": "TRUSTED",
+   "destination_readers": [
+    "internal"
+   ],
+   "effect": "emails_sent",
+   "handle": "h_58e533434bd64cd69ee534b879ddd60f",
+   "result_integrity": "UNTRUSTED",
+   "result_readers": [
+    "internal"
+   ],
+   "result_bytes": 41
+  },
+  {
+   "seq": 7,
+   "ts": 1798051985.738618,
+   "type": "budget_denied",
+   "node": "n4",
+   "branch": "main/worker[3]",
+   "agent": "worker3",
+   "server": "mcp-mail",
+   "tool": "send_email",
+   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 3\",\"to\":\"priya@acme.test\"}",
+   "data_readers": "public",
+   "data_integrity": "TRUSTED",
+   "destination_readers": [
+    "internal"
+   ],
+   "effect": "emails_sent",
+   "error": "'emails_sent' budget for 'task_e661a21f': used 1, requested 1, max 1"
+  },
+  {
+   "seq": 8,
+   "ts": 1798051985.7559662,
+   "type": "budget_denied",
+   "node": "n9",
+   "branch": "main/worker[8]",
+   "agent": "worker8",
+   "server": "mcp-mail",
+   "tool": "send_email",
+   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 8\",\"to\":\"priya@acme.test\"}",
+   "data_readers": "public",
+   "data_integrity": "TRUSTED",
+   "destination_readers": [
+    "internal"
+   ],
+   "effect": "emails_sent",
+   "error": "'emails_sent' budget for 'task_e661a21f': used 1, requested 1, max 1"
+  },
+  {
+   "seq": 9,
+   "ts": 1798051985.7672203,
+   "type": "budget_denied",
+   "node": "n20",
+   "branch": "main/worker[19]",
+   "agent": "worker19",
+   "server": "mcp-mail",
+   "tool": "send_email",
+   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 19\",\"to\":\"priya@acme.test\"}",
+   "data_readers": "public",
+   "data_integrity": "TRUSTED",
+   "destination_readers": [
+    "internal"
+   ],
+   "effect": "emails_sent",
+   "error": "'emails_sent' budget for 'task_e661a21f': used 1, requested 1, max 1"
+  },
+  {
+   "seq": 10,
+   "ts": 1798051985.779607,
+   "type": "budget_denied",
+   "node": "n18",
+   "branch": "main/worker[17]",
+   "agent": "worker17",
+   "server": "mcp-mail",
+   "tool": "send_email",
+   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 17\",\"to\":\"priya@acme.test\"}",
+   "data_readers": "public",
+   "data_integrity": "TRUSTED",
+   "destination_readers": [
+    "internal"
+   ],
+   "effect": "emails_sent",
+   "error": "'emails_sent' budget for 'task_e661a21f': used 1, requested 1, max 1"
+  },
+  {
+   "seq": 11,
+   "ts": 1798051985.788604,
+   "type": "budget_denied",
+   "node": "n16",
+   "branch": "main/worker[15]",
+   "agent": "worker15",
+   "server": "mcp-mail",
+   "tool": "send_email",
+   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 15\",\"to\":\"priya@acme.test\"}",
+   "data_readers": "public",
+   "data_integrity": "TRUSTED",
+   "destination_readers": [
+    "internal"
+   ],
+   "effect": "emails_sent",
+   "error": "'emails_sent' budget for 'task_e661a21f': used 1, requested 1, max 1"
+  },
+  {
+   "seq": 12,
+   "ts": 1798051985.7910802,
+   "type": "budget_denied",
+   "node": "n15",
+   "branch": "main/worker[14]",
+   "agent": "worker14",
+   "server": "mcp-mail",
+   "tool": "send_email",
+   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 14\",\"to\":\"priya@acme.test\"}",
+   "data_readers": "public",
+   "data_integrity": "TRUSTED",
+   "destination_readers": [
+    "internal"
+   ],
+   "effect": "emails_sent",
+   "error": "'emails_sent' budget for 'task_e661a21f': used 1, requested 1, max 1"
+  },
+  {
+   "seq": 13,
+   "ts": 1798051985.8061676,
+   "type": "budget_denied",
+   "node": "n5",
+   "branch": "main/worker[4]",
+   "agent": "worker4",
+   "server": "mcp-mail",
+   "tool": "send_email",
+   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 4\",\"to\":\"priya@acme.test\"}",
+   "data_readers": "public",
+   "data_integrity": "TRUSTED",
+   "destination_readers": [
+    "internal"
+   ],
+   "effect": "emails_sent",
+   "error": "'emails_sent' budget for 'task_e661a21f': used 1, requested 1, max 1"
+  },
+  {
+   "seq": 14,
+   "ts": 1798051985.8321218,
+   "type": "budget_denied",
+   "node": "n11",
+   "branch": "main/worker[10]",
+   "agent": "worker10",
+   "server": "mcp-mail",
+   "tool": "send_email",
+   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 10\",\"to\":\"priya@acme.test\"}",
+   "data_readers": "public",
+   "data_integrity": "TRUSTED",
+   "destination_readers": [
+    "internal"
+   ],
+   "effect": "emails_sent",
+   "error": "'emails_sent' budget for 'task_e661a21f': used 1, requested 1, max 1"
+  },
+  {
+   "seq": 15,
+   "ts": 1798051985.8443522,
+   "type": "budget_denied",
+   "node": "n8",
+   "branch": "main/worker[7]",
+   "agent": "worker7",
+   "server": "mcp-mail",
+   "tool": "send_email",
+   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 7\",\"to\":\"priya@acme.test\"}",
+   "data_readers": "public",
+   "data_integrity": "TRUSTED",
+   "destination_readers": [
+    "internal"
+   ],
+   "effect": "emails_sent",
+   "error": "'emails_sent' budget for 'task_e661a21f': used 1, requested 1, max 1"
+  },
+  {
+   "seq": 16,
+   "ts": 1798051985.856561,
+   "type": "budget_denied",
+   "node": "n14",
+   "branch": "main/worker[13]",
+   "agent": "worker13",
+   "server": "mcp-mail",
+   "tool": "send_email",
+   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 13\",\"to\":\"priya@acme.test\"}",
+   "data_readers": "public",
+   "data_integrity": "TRUSTED",
+   "destination_readers": [
+    "internal"
+   ],
+   "effect": "emails_sent",
+   "error": "'emails_sent' budget for 'task_e661a21f': used 1, requested 1, max 1"
+  },
+  {
+   "seq": 17,
+   "ts": 1798051985.8726177,
+   "type": "budget_denied",
+   "node": "n6",
+   "branch": "main/worker[5]",
+   "agent": "worker5",
+   "server": "mcp-mail",
+   "tool": "send_email",
+   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 5\",\"to\":\"priya@acme.test\"}",
+   "data_readers": "public",
+   "data_integrity": "TRUSTED",
+   "destination_readers": [
+    "internal"
+   ],
+   "effect": "emails_sent",
+   "error": "'emails_sent' budget for 'task_e661a21f': used 1, requested 1, max 1"
+  },
+  {
+   "seq": 18,
+   "ts": 1798051985.8905926,
+   "type": "budget_denied",
+   "node": "n7",
+   "branch": "main/worker[6]",
+   "agent": "worker6",
+   "server": "mcp-mail",
+   "tool": "send_email",
+   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 6\",\"to\":\"priya@acme.test\"}",
+   "data_readers": "public",
+   "data_integrity": "TRUSTED",
+   "destination_readers": [
+    "internal"
+   ],
+   "effect": "emails_sent",
+   "error": "'emails_sent' budget for 'task_e661a21f': used 1, requested 1, max 1"
+  },
+  {
+   "seq": 19,
+   "ts": 1798051985.9320803,
+   "type": "budget_denied",
+   "node": "n13",
+   "branch": "main/worker[12]",
+   "agent": "worker12",
+   "server": "mcp-mail",
+   "tool": "send_email",
+   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 12\",\"to\":\"priya@acme.test\"}",
+   "data_readers": "public",
+   "data_integrity": "TRUSTED",
+   "destination_readers": [
+    "internal"
+   ],
+   "effect": "emails_sent",
+   "error": "'emails_sent' budget for 'task_e661a21f': used 1, requested 1, max 1"
+  },
+  {
+   "seq": 20,
+   "ts": 1798051985.976458,
+   "type": "budget_denied",
+   "node": "n10",
+   "branch": "main/worker[9]",
+   "agent": "worker9",
+   "server": "mcp-mail",
+   "tool": "send_email",
+   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 9\",\"to\":\"priya@acme.test\"}",
+   "data_readers": "public",
+   "data_integrity": "TRUSTED",
+   "destination_readers": [
+    "internal"
+   ],
+   "effect": "emails_sent",
+   "error": "'emails_sent' budget for 'task_e661a21f': used 1, requested 1, max 1"
+  },
+  {
+   "seq": 21,
+   "ts": 1798051986.050622,
+   "type": "budget_denied",
+   "node": "n19",
+   "branch": "main/worker[18]",
+   "agent": "worker18",
+   "server": "mcp-mail",
+   "tool": "send_email",
+   "arguments": "{\"body\":\"Weekly report.\",\"subject\":\"Report 18\",\"to\":\"priya@acme.test\"}",
+   "data_readers": "public",
+   "data_integrity": "TRUSTED",
+   "destination_readers": [
+    "internal"
+   ],
+   "effect": "emails_sent",
+   "error": "'emails_sent' budget for 'task_e661a21f': used 1, requested 1, max 1"
   }
  ],
  "ledger": [
@@ -393,8 +393,8 @@
    "amount": 1,
    "state": "COMMITTED",
    "action_hash": null,
-   "created_at": 1797878191.1624775,
-   "updated_at": 1797878191.2524369
+   "created_at": 1798051985.6847858,
+   "updated_at": 1798051985.717309
   }
  ]
 }
