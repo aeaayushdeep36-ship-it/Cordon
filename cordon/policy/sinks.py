@@ -56,6 +56,10 @@ def _email_destination(args: Mapping[str, Any], config: PolicyConfig) -> Readers
             addresses.extend(a for v in value for a in _addresses_in(v))
         else:
             return Readers.public()  # a recipient of a type we cannot read is treated as anyone
+    if not addresses:
+        # A send with no recipient at all (``to: []``) has an empty destination, which every reader
+        # set contains, so internal data would pass P-F. Treat the destination as anyone instead.
+        return Readers.public()
     return Readers.of(*(config.principal_for_address(a) for a in addresses))
 
 

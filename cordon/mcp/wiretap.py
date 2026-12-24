@@ -115,6 +115,16 @@ def read_tap(path: str | Path) -> list[dict[str, Any]]:
         return [json.loads(line) for line in fh if line.strip()]
 
 
+def jsonl_lines(text: str) -> list[str]:
+    """The non-empty lines of a JSONL document, split on ``\\n`` only.
+
+    ``str.splitlines()`` also breaks on U+2028, U+2029, U+0085, vertical tab and form feed, and our
+    writers keep those characters raw inside JSON strings (``ensure_ascii=False``), so a record
+    carrying one was cut in two and failed to parse.
+    """
+    return [line for line in text.split("\n") if line.strip()]
+
+
 def read_tap_live(path: str | Path) -> list[dict[str, Any]]:
     """Read a tap that another process may still be appending to.
 

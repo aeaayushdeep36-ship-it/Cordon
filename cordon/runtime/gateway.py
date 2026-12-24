@@ -257,7 +257,13 @@ class ToolGateway:
         # Re-verify after every call: a server that rewrites its tools mid-session (a rug pull)
         # is caught here, and the changed tool drops out before anything can call it.
         before = self._latest_manifest(server_id)
-        await self._refresh(conn)
+        try:
+            await self._refresh(conn)
+        except Exception as exc:  # noqa: BLE001 - the effect already happened and is committed
+            # Raising here would lose the call's result after its budget was committed. The next call
+            # re-lists tools before it does anything (above), so an unverifiable server is stopped there.
+            self.events.emit("manifest_check_failed", server=server_id, branch=branch_id,
+                             error=f"{type(exc).__name__}: {escape_for_display(str(exc))[:200]}")
         after = self._latest_manifest(server_id)
         if after and after != before and after.get("classification") != "OK":
             self.events.emit("manifest_changed", server=server_id, manifest=after, branch=branch_id)

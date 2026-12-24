@@ -47,7 +47,9 @@ def groq_key_slot() -> str:
     slot = os.environ.get("CORDON_GROQ_KEY", "main").strip().lower() or "main"
     if slot not in ("main", "test"):
         raise MissingAPIKey(f"CORDON_GROQ_KEY must be 'main' or 'test', not {slot!r}")
-    if slot == "test" and os.environ.get("RENDER"):
+    # Any sign of a hosted backend refuses the test key: Render sets RENDER, and a process that serves
+    # public live runs sets CORDON_LIVE_ENABLED. A platform we did not think of still has that flag.
+    if slot == "test" and (os.environ.get("RENDER") or os.environ.get("CORDON_LIVE_ENABLED") == "1"):
         raise MissingAPIKey("the test Groq key is for local runs only; deployments use GROQ_API_KEY")
     return slot
 

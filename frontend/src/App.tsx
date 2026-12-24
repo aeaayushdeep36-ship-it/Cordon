@@ -45,7 +45,8 @@ export default function App() {
   const [resetKey, setResetKey] = useState(0);
   const [skipKey, setSkipKey] = useState(0);
   const [serverGate, setServerGate] = useState<GateCard | null>(null);
-  const [seenGates, setSeenGates] = useState<ReadonlySet<string>>(new Set());
+  // gate_id -> when this browser first received the card (drives the 60 s countdown).
+  const [seenGates, setSeenGates] = useState<ReadonlyMap<string, number>>(new Map());
   const [tab, setTab] = useState<TabId>(() => (new URLSearchParams(location.search).get("tab") as TabId | null) ?? "strip");
   const server = useServerRun();
 
@@ -79,8 +80,10 @@ export default function App() {
     const frozen = server.events.filter(isGate).map((e) => e.gate as GateCard);
     const next = frozen.find((g) => !seenGates.has(g.gate_id));
     if (next) {
-      setSeenGates((s) => new Set(s).add(next.gate_id));
-      setServerGate(next);
+      setSeenGates((s) => new Map(s).set(next.gate_id, Date.now()));
+      // A second gate must not replace one the person is reading: it stays reachable from the
+      // branch list ("Review the Human Gate").
+      setServerGate((open) => open ?? next);
     }
   }, [mode, server.events, seenGates]);
 
@@ -116,9 +119,12 @@ export default function App() {
   if (loadError) return <p role="alert" className="p-8 text-red-300">Could not load the replay files: {loadError}</p>;
   if (!index || !meta) return <p role="status" className="p-8 text-zinc-400">Loading recorded runs…</p>;
 
+  // Open the first gate that still needs a decision (else the latest one, to read its outcome).
   const reviewGate = () => {
-    const last = server.events.filter(isGate).at(-1);
-    if (last) setServerGate(last.gate as GateCard);
+    const decided = new Set(server.events.filter((e) => e.type === "gate_decided").map((e) => String(e.gate_id)));
+    const gates = server.events.filter(isGate).map((e) => e.gate as GateCard);
+    const target = gates.find((g) => !decided.has(g.gate_id)) ?? gates.at(-1);
+    if (target) setServerGate(target);
   };
 
   const footer = (lane: Lane) => {
@@ -133,7 +139,7 @@ export default function App() {
 
   return (
     <div className="flex min-h-full flex-col lg:h-full">
-      <TopBar cases={index.cases} caseId={meta.id} onCase={(id) => { setCaseId(id); setPlaying(false); }} mode={mode} onMode={changeMode}
+      <TopBar cases={index.cases} caseId={meta.id} onCase={(id) => { server.stop(); setServerGate(null); setSeenGates(new Map()); setCaseId(id); setPlaying(false); }} mode={mode} onMode={changeMode}
         playing={playing} onPlay={() => setPlaying((v) => !v)}
         onRestart={() => { setResetKey((k) => k + 1); setPlaying(true); }}
         onSkip={() => setSkipKey((k) => k + 1)} stepMs={stepMs} onStepMs={setStepMs}
@@ -183,11 +189,11 @@ export default function App() {
       </main>
 
       {mode === "replay" && p3.held && (
-        <GateModal key={p3.held.seq} card={p3.held.gate as GateCard}
+        <GateModal key={p3.held.seq} card={p3.held.gate as GateCard} firstSeenAt={Date.now()}
           mode={{ kind: "replay", recorded: recordedDecision, onContinue: p3.release }} />
       )}
       {mode === "server" && serverGate && (
-        <GateModal key={serverGate.gate_id} card={serverGate}
+        <GateModal key={serverGate.gate_id} card={serverGate} firstSeenAt={seenGates.get(serverGate.gate_id) ?? Date.now()}
           mode={{ kind: "server", decide: (approve) => server.decide(serverGate, approve), onClose: () => setServerGate(null) }} />
       )}
     </div>

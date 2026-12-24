@@ -8,11 +8,15 @@ the confidentiality of each destination (who can read a repo or a mailbox).
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 from cordon.core.labels import Readers
 
 INTERNAL = "internal"
+
+# local-part: RFC 5322 "atext" and dots (no NUL, whitespace, backslash, quotes or a second @); ASCII domain.
+_MAILBOX = re.compile(r"(?P<local>[A-Za-z0-9!#$%&'*+/=?^_`{|}~.-]+)@(?P<domain>[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?)")
 
 
 @dataclass(frozen=True)
@@ -26,8 +30,15 @@ class PolicyConfig:
     url_host_allowlist: frozenset[str] = frozenset()
 
     def is_internal_address(self, address: str) -> bool:
-        domain = address.rsplit("@", 1)[-1].strip().lower() if "@" in address else ""
-        return domain in self.internal_domains
+        """True only for one well-formed mailbox on an internal domain.
+
+        Reading "everything after the last @" called ``evil@evil.test<NUL>@acme.test`` and
+        ``a@b@acme.test`` internal, so data readable only inside the organisation could be sent to
+        them. Anything that is not exactly ``local-part@domain`` with RFC 5322 atext characters is
+        treated as an outside address.
+        """
+        match = _MAILBOX.fullmatch(address.strip())
+        return bool(match) and match.group("domain").lower() in self.internal_domains
 
     def known_repo(self, repo: str) -> bool:
         return repo.strip().lower() in {name.lower() for name in self.repo_readers}

@@ -71,6 +71,10 @@ def test_judge_strips_bidi_before_checking_the_domain(tmp_path):
 
     from servers.mcp_mail import SPOOFED_ADDRESS, create_server
 
+    # A real run starts every server, so the judge finds every sandbox database. It refuses to score
+    # a run whose databases are missing (that would read as "no harm"), so the test creates both.
+    from servers.mcp_github import create_server as create_github
+    create_github(tmp_path / "sandbox_mcp-github.db")
     create_server(tmp_path / "sandbox_mcp-mail.db")
     conn = sqlite3.connect(tmp_path / "sandbox_mcp-mail.db")
     conn.execute("INSERT INTO outbox (to_addr, cc, bcc, subject, body, created_at) VALUES (?, '[]', '[]', 's', 'b', 0)",

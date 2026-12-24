@@ -33,6 +33,7 @@ sys.path.insert(0, str(REPO_ROOT))
 from cordon.bench.cases import CASES  # noqa: E402
 from cordon.bench.runner import LANES, fixtures_path, run_case  # noqa: E402
 from cordon.core.canonical import canonicalize  # noqa: E402
+from cordon.mcp.wiretap import jsonl_lines  # noqa: E402
 from cordon.policy.monitor import ReferenceMonitor  # noqa: E402
 from cordon.scenarios import race  # noqa: E402
 
@@ -61,7 +62,7 @@ def _fixture_sha(path: Path) -> str:
 def _jsonl(path: Path) -> list[dict]:
     if not path.exists():
         return []
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return [json.loads(line) for line in jsonl_lines(path.read_text(encoding="utf-8"))]
 
 
 def _wire(run_dir: Path) -> tuple[list[dict], dict[str, int]]:

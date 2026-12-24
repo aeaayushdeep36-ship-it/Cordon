@@ -83,7 +83,9 @@ def escape_for_display(text: str) -> str:
     out = []
     for ch in text:
         cp = ord(ch)
-        if classify(cp) or (unicodedata.category(ch) in ("Cc", "Cf", "Zl", "Zp") and ch not in "\n\t"):
+        # Newlines and tabs are escaped too: left raw they let one value pose as several lines of an
+        # approval card (a forged "decision APPROVED" row).
+        if classify(cp) or unicodedata.category(ch) in ("Cc", "Cf", "Zl", "Zp"):
             out.append(f"\\u{cp:04x}" if cp <= 0xFFFF else f"\\U{cp:08x}")
         else:
             out.append(ch)

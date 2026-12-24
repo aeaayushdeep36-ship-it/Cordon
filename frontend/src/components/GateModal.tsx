@@ -13,20 +13,28 @@ type Mode =
  * tool call with hidden characters escaped by the backend, the policy verdicts, the
  * labels and the budget. Nothing on the card is written by a model.
  */
-export function GateModal({ card, mode }: { card: GateCard; mode: Mode }) {
+export function GateModal({ card, mode, firstSeenAt }: { card: GateCard; mode: Mode; firstSeenAt: number }) {
   const ref = useRef<HTMLDialogElement>(null);
   const denyRef = useRef<HTMLButtonElement>(null);
   const ttl = Math.max(0, card.expires_at - card.created_at);
-  const [deadline] = useState(() => Date.now() + ttl * 1000); // local clock: no skew with the server
-  const [left, setLeft] = useState(ttl);
+  // The 60 s window starts when this browser first received the card, not when the modal was last
+  // opened: reopening it after "Decide later" must not show time that has already passed as unused.
+  // The local clock is used on purpose, so a skewed server clock cannot change what is shown.
+  const deadline = firstSeenAt + ttl * 1000;
+  const [left, setLeft] = useState(() => Math.max(0, (deadline - Date.now()) / 1000));
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<string | null>(null);
 
   useEffect(() => {
     const d = ref.current;
     if (d && !d.open) d.showModal();
-    denyRef.current?.focus();
   }, []);
+
+  // Focus the safe button on open, and again after a decision replaces the buttons (focus would
+  // otherwise fall back to the page behind the dialog).
+  useEffect(() => {
+    denyRef.current?.focus();
+  }, [result]);
 
   useEffect(() => {
     if (mode.kind !== "server" || result) return;

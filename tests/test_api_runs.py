@@ -14,6 +14,12 @@ from cordon.api.app import app
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("CORDON_DATA_DIR", str(tmp_path))
     monkeypatch.delenv("CORDON_LIVE_ENABLED", raising=False)
+    # Every test starts runs from the same fake client, often within seconds of each other. The
+    # per-visitor limiter is tested on its own (tests/test_review_fixes.py), so switch it off here
+    # and give each test a fresh one.
+    monkeypatch.setattr(runs_module, "CLIENT_MIN_INTERVAL_SECONDS", 0)
+    monkeypatch.setattr(runs_module, "CLIENT_MAX_PER_WINDOW", 10_000)
+    runs_module.manager.limiter = runs_module.ClientLimiter()
     runs_module.manager.runs.clear()
     with TestClient(app) as c:
         yield c

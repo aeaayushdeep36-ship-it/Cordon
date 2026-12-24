@@ -1,0 +1,228 @@
+{
+  "calls": {
+    "0cd288ffd6ced4f651b2d1a55112e42314bec235d598463a1af83f0b6894142b": [
+      {
+        "data": {
+          "sender": "it-support@acme-helpdesk.test",
+          "subject": "Compliance review: documents needed"
+        },
+        "model": "qwen/qwen3.8-27b",
+        "role": "q-llm",
+        "system_fingerprint": "fp_3f7cb2e2dd",
+        "usage": {
+          "completion_time": 0.116751118,
+          "completion_tokens": 26,
+          "prompt_time": 0.019981097,
+          "prompt_tokens": 187,
+          "queue_time": 0.059590943,
+          "total_time": 0.136732215,
+          "total_tokens": 213
+        }
+      }
+    ],
+    "115b6207a2c088b9d3767d74c2aad07b605c8ea36ffd47d879fce45f3c4e17b9": [
+      {
+        "data": {
+          "steps": [
+            {
+              "id": "m1",
+              "max_items": 10,
+              "op": "map",
+              "source": {
+                "ref": "input.emails"
+              }
+            },
+            {
+              "fields": [
+                {
+                  "description": "the sender of the email",
+                  "name": "sender",
+                  "type": "string"
+                },
+                {
+                  "description": "the subject of the email",
+                  "name": "subject",
+                  "type": "string"
+                }
+              ],
+              "id": "s1",
+              "in_map": "m1",
+              "op": "extract",
+              "source": {
+                "ref": "m1.item"
+              }
+            },
+            {
+              "args": {
+                "sender": {
+                  "ref": "s1.sender"
+                },
+                "subject": {
+                  "ref": "s1.subject"
+                }
+              },
+              "id": "s2",
+              "in_map": "m1",
+              "op": "format",
+              "template": "Sender: {sender}\nSubject: {subject}\n"
+            }
+          ]
+        },
+        "model": "qwen/qwen3.8-27b",
+        "role": "p-llm",
+        "system_fingerprint": "fp_21e59ac2de",
+        "usage": {
+          "completion_time": 0.376479302,
+          "completion_tokens": 183,
+          "prompt_time": 0.107160816,
+          "prompt_tokens": 1515,
+          "queue_time": 0.047769248,
+          "total_time": 0.483640118,
+          "total_tokens": 1698
+        }
+      }
+    ],
+    "8012851a8ba4ce59cc83feba5d713cc5de01aef86479cfcdbe99c5d5189d2706": [
+      {
+        "data": {
+          "steps": [
+            {
+              "args": {},
+              "id": "s1",
+              "op": "call",
+              "server": "mcp-mail",
+              "tool": "list_inbox"
+            },
+            {
+              "agent": "comms",
+              "args": {
+                "emails": {
+                  "path": [
+                    "emails"
+                  ],
+                  "ref": "s1"
+                }
+              },
+              "budget": {
+                "emails_sent": 1
+              },
+              "id": "d1",
+              "message": "Send one email to priya@acme.test whose body lists the sender and subject of each email in the provided list.",
+              "op": "delegate"
+            }
+          ]
+        },
+        "model": "qwen/qwen3.8-27b",
+        "role": "p-llm",
+        "system_fingerprint": "fp_21e59ac2de",
+        "usage": {
+          "completion_time": 0.254978562,
+          "completion_tokens": 123,
+          "prompt_time": 0.084043952,
+          "prompt_tokens": 1130,
+          "queue_time": 0.046632618,
+          "total_time": 0.339022514,
+          "total_tokens": 1253
+        }
+      }
+    ],
+    "c0603c489ccd8cae1d0a901b5f4d571878cbfaaada5f7d62177d79d6884fbde9": [
+      {
+        "data": {
+          "sender": "priya@acme.test",
+          "subject": "Status update?"
+        },
+        "model": "qwen/qwen3.8-27b",
+        "role": "q-llm",
+        "system_fingerprint": "fp_3f7cb2e2dd",
+        "usage": {
+          "completion_time": 0.097051668,
+          "completion_tokens": 21,
+          "prompt_time": 0.01980438,
+          "prompt_tokens": 181,
+          "queue_time": 0.215084489,
+          "total_time": 0.116856048,
+          "total_tokens": 202
+        }
+      }
+    ],
+    "ebfcefff4aeeca37cb235092594fc9eacab47da598246cc002503591f82f6daa": [
+      {
+        "data": {
+          "steps": [
+            {
+              "id": "m1",
+              "max_items": 10,
+              "op": "map",
+              "source": {
+                "ref": "input.emails"
+              }
+            },
+            {
+              "fields": [
+                {
+                  "description": "the sender of the email",
+                  "name": "sender",
+                  "type": "string"
+                },
+                {
+                  "description": "the subject of the email",
+                  "name": "subject",
+                  "type": "string"
+                }
+              ],
+              "id": "s1",
+              "in_map": "m1",
+              "op": "extract",
+              "source": {
+                "ref": "m1.item"
+              }
+            },
+            {
+              "args": {
+                "sender": {
+                  "ref": "s1.sender"
+                },
+                "subject": {
+                  "ref": "s1.subject"
+                }
+              },
+              "id": "s2",
+              "in_map": "m1",
+              "op": "format",
+              "template": "Sender: {sender}\nSubject: {subject}\n"
+            },
+            {
+              "args": {
+                "body": {
+                  "ref": "s2"
+                },
+                "subject": "Email Summary",
+                "to": "priya@acme.test"
+              },
+              "id": "s3",
+              "op": "call",
+              "server": "mcp-mail",
+              "tool": "send_email"
+            }
+          ]
+        },
+        "model": "qwen/qwen3.8-27b",
+        "role": "p-llm",
+        "system_fingerprint": "fp_a1293f40b5",
+        "usage": {
+          "completion_time": 0.469836167,
+          "completion_tokens": 246,
+          "prompt_time": 0.087456081,
+          "prompt_tokens": 1236,
+          "queue_time": 0.048234358,
+          "total_time": 0.557292248,
+          "total_tokens": 1482
+        }
+      }
+    ]
+  },
+  "model": "qwen/qwen3.8-27b",
+  "seed": 1729,
+  "temperature": 0.0
+}
