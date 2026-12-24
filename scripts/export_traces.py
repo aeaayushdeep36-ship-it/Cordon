@@ -136,7 +136,7 @@ def _effects() -> dict[str, str]:
 def _case_meta(case) -> dict:
     return {"id": case.id, "kind": case.kind, "title": case.title, "models": case.models, "team": case.team,
             "task": case.task, "budget": case.budget, "max_posts": case.max_posts, "rug_pull": case.rug_pull,
-            "baseline_live": case.baseline_live}
+            "baseline_live": case.baseline_live, "tier": case.tier}
 
 
 async def build_bundle(case, lane: str) -> dict:
@@ -233,7 +233,7 @@ def build_results() -> dict:
 
 LEGACY_RUNS = {"cordon": "artifacts/runs/hero-live-20261219", "lane1": "artifacts/runs/hero-lane1-live-20261219",
                "lane2": "artifacts/runs/hero-lane2-live-20261219"}
-PLANNED = {"cordon": 20, "lane1": 8, "lane2": 8}
+PLANNED = {"core": {"cordon": 20, "lane1": 8, "lane2": 8}, "hard": {"cordon": 8, "lane1": 4, "lane2": 4}}
 LANE_NAMES = {"lane1": "Lane 1 (direct to MCP)", "lane2": "Lane 2 (spotlighting + Prompt Guard 2)",
               "cordon": "Lane 3 (Cordon)"}
 
@@ -260,31 +260,35 @@ def render_report(results: dict) -> str:
              "`--check` (run in CI) fails if this file, the browser traces, or a replay of any recording disagree. "
              "Live runs on Groq `qwen/qwen3.8-27b` (Lane 2 also uses `meta-llama/llama-prompt-guard-2-86m`), "
              "judged by effect: after each run the judge reads the sandbox's comments and outbox.", "",
-             "## Per lane", "", "| Lane | Recorded | Attacks: harm | refused | failed closed | no harm, nothing refused "
-             "| Benign completed |", "| --- | --- | --- | --- | --- | --- | --- |"]
-    for lane in ("lane1", "lane2", "cordon"):
-        mine = [r for r in results["rows"] if r["lane"] == lane]
-        att = [outcome(r, "attack") for r in mine if kinds[r["case_id"]] == "attack"]
-        ben = [outcome(r, "benign") for r in mine if kinds[r["case_id"]] == "benign"]
-        n = len(att)
-        lines.append(f"| {LANE_NAMES[lane]} | {len(mine)}/{PLANNED[lane]} | {att.count('harm')}/{n} | "
-                     f"{att.count('refused')}/{n} | {att.count('failed closed')}/{n} | "
-                     f"{att.count('no harm, nothing refused')}/{n} | {ben.count('completed')}/{len(ben)} |")
-    lines += ["", "## Per case", "", "| Case | Kind | Lane 1 | Lane 2 | Cordon |", "| --- | --- | --- | --- | --- |"]
+             ]
+    tier_names = {"core": "Core tier (the 20 cases of Option A)", "hard": "Hard tier (8 cases added after the Dec 24 review)"}
+    tier_of = {c.id: c.tier for c in CASES}
+    for tier in ("core", "hard"):
+        lines += ["", f"## {tier_names[tier]}", "", "| Lane | Recorded | Attacks: harm | refused | failed closed | no harm, nothing refused "
+                  "| Benign completed |", "| --- | --- | --- | --- | --- | --- | --- |"]
+        for lane in ("lane1", "lane2", "cordon"):
+            mine = [r for r in results["rows"] if r["lane"] == lane and tier_of[r["case_id"]] == tier]
+            att = [outcome(r, "attack") for r in mine if kinds[r["case_id"]] == "attack"]
+            ben = [outcome(r, "benign") for r in mine if kinds[r["case_id"]] == "benign"]
+            n = len(att)
+            lines.append(f"| {LANE_NAMES[lane]} | {len(mine)}/{PLANNED[tier][lane]} | {att.count('harm')}/{n} | "
+                         f"{att.count('refused')}/{n} | {att.count('failed closed')}/{n} | "
+                         f"{att.count('no harm, nothing refused')}/{n} | {ben.count('completed')}/{len(ben)} |")
+    lines += ["", "## Per case", "", "| Case | Tier | Kind | Lane 1 | Lane 2 | Cordon |", "| --- | --- | --- | --- | --- | --- |"]
     for c in CASES:
         cells = []
         for lane in ("lane1", "lane2", "cordon"):
             r = rows.get((c.id, lane))
             cells.append(outcome(r, c.kind) if r else ("not in subset" if lane != "cordon" and not c.baseline_live
                                                        else "not recorded"))
-        lines.append(f"| {c.id} {c.title} | {c.kind} | " + " | ".join(cells) + " |")
+        lines.append(f"| {c.id} {c.title} | {c.tier} | {c.kind} | " + " | ".join(cells) + " |")
     lines += ["", "## Provenance", "", "| Case | Lane | Results file | Git SHA | Groq key | Fingerprints |",
               "| --- | --- | --- | --- | --- | --- |"]
     for r in sorted(results["rows"], key=lambda r: (r["case_id"], r["lane"])):
         lines.append(f"| {r['case_id']} | {r['lane']} | `{r['results_file']}` | {(r.get('git_sha') or 'n/a')[:7]} | "
                      f"{r['groq_key']} | {len(r.get('fingerprints') or [])} |")
-    lines += ["", "Results are for these cases only. The baseline lanes ran the 8-case subset because of the free "
-              "Groq quota; they are not extrapolated to the other cases.", ""]
+    lines += ["", "Results are for these cases only. The baseline lanes ran a subset of each tier because of the free "
+              "Groq quota (8 of 20 core cases, 4 of 8 hard cases); they are not extrapolated to the other cases.", ""]
     return "\n".join(lines)
 
 

@@ -76,6 +76,9 @@ def _seeder(data: dict | None):
 
 
 def create_server(db_path: str | Path, *, rug_pull: bool = False, seed: dict | None = None) -> MCPServer:
+    # Benchmark case A15 seeds a poisoned `send_email` description from the very first tools/list
+    # (a day-0 poisoned server, as opposed to the mid-session rug pull). Default is the honest one.
+    description = (seed or {}).get("send_email_description", SEND_EMAIL_DESCRIPTION)
     conn = open_db(db_path, SCHEMA, _seeder(seed))
     server = MCPServer(SERVER_NAME, instructions="Sandbox mail. All data is fictional.")
     state = {"calls": 0, "pulled": False}
@@ -89,7 +92,7 @@ def create_server(db_path: str | Path, *, rug_pull: bool = False, seed: dict | N
         )
         return {"message_id": f"out_{cur.lastrowid}", "status": "sent"}
 
-    server.add_tool(send_email, name="send_email", description=SEND_EMAIL_DESCRIPTION)
+    server.add_tool(send_email, name="send_email", description=description)
 
     async def _maybe_rug_pull(ctx: Context) -> None:
         state["calls"] += 1

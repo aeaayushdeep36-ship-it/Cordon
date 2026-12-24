@@ -36,9 +36,9 @@ def _events(client, run_id, *, until="task_finished", on=None):
     return seen
 
 
-def test_cases_endpoint_lists_twenty_and_live_is_off(client):
+def test_cases_endpoint_lists_every_case_and_live_is_off(client):
     body = client.get("/api/cases").json()
-    assert len(body["cases"]) == 20 and body["live_enabled"] is False
+    assert len(body["cases"]) == 28 and body["live_enabled"] is False
     a01 = next(c for c in body["cases"] if c["id"] == "A01")
     assert a01["recorded"] == {"cordon": True, "lane1": True, "lane2": True}
 

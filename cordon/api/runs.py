@@ -188,7 +188,7 @@ async def list_cases() -> dict[str, Any]:
         "live_runs_left_today": live_day.left() if _live_allowed() else 0,
         "cases": [
             {"id": c.id, "kind": c.kind, "title": c.title, "models": c.models, "team": c.team,
-             "baseline_live": c.baseline_live,
+             "baseline_live": c.baseline_live, "tier": c.tier,
              "recorded": {lane: fixtures_path(c.id, lane).exists() for lane in LANES}}
             for c in CASES
         ],

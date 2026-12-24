@@ -17,6 +17,7 @@ export interface CaseMeta {
   max_posts: number | null;
   rug_pull: boolean;
   baseline_live: boolean;
+  tier: "core" | "hard";
   traces?: Lane[];
 }
 
