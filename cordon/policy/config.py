@@ -29,8 +29,17 @@ class PolicyConfig:
         domain = address.rsplit("@", 1)[-1].strip().lower() if "@" in address else ""
         return domain in self.internal_domains
 
+    def known_repo(self, repo: str) -> bool:
+        return repo.strip().lower() in {name.lower() for name in self.repo_readers}
+
     def readers_for_repo(self, repo: str) -> Readers:
-        return self.repo_readers.get(repo, Readers.public())
+        # GitHub treats repository names case-insensitively: ``Acme/Roadmap`` is the private repo.
+        # An exact-case lookup would label its contents public, which would leak them.
+        wanted = repo.strip().lower()
+        for name, readers in self.repo_readers.items():
+            if name.lower() == wanted:
+                return readers
+        return Readers.public()
 
     def principal_for_address(self, address: str) -> str:
         normalized = address.strip().lower()

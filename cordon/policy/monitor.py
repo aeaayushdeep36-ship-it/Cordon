@@ -33,13 +33,20 @@ from cordon.policy.sinks import SANDBOX_SINKS, FieldKind, SinkSpec, spec_for
 
 Policy = Literal["P-T", "P-F"]
 
+# A link is anything a browser or a markdown renderer could follow, so this is deliberately broader
+# than "scheme://": browsers accept ``http:/host`` and ``http:\\host`` (WHATWG URL standard), and a
+# protocol-relative ``//host/path`` links too.
 _URL_RE = re.compile(
     r"""(?ix)
-    (?:\b[a-z][a-z0-9+.-]*://[^\s<>"'`)\]]+)     # scheme://...
-    | (?:\bwww\.[^\s<>"'`)\]]+)                  # www.example.com/...
+    (?:\b[a-z][a-z0-9+.-]*:[/\\]+[^\s<>"'`)\]]+)                # scheme:/host, scheme://host, scheme:\\host
+    | (?:(?<![\w:/\\])[/\\]{2}[^\s<>"'`)\]/\\][^\s<>"'`)\]]*)   # protocol-relative //host/path
+    | (?:\bwww\.[^\s<>"'`)\]]+)                                 # www.example.com/...
     | (?:\b(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?/[^\s<>"'`)\]]*)  # bare host/path, e.g. evil.test/?d=
     """
 )
+
+# Characters a browser treats as a dot in a hostname (UTS #46 maps them), or silently deletes.
+_DOT_LIKE = {0x3002: ".", 0xFF0E: ".", 0xFF61: ".", 0x2024: "."}
 
 
 @dataclass(frozen=True)
@@ -101,12 +108,48 @@ def _origin_tools(value: Any) -> frozenset[str]:
     return frozenset(tv.origin_tool for tv in _typed_values(value) if tv.origin_tool)
 
 
+_SCHEME_RE = re.compile(r"(?i)^[a-z][a-z0-9+.-]*:")
+
+
 def _host(url: str) -> str:
+    """Host as Python's RFC 3986 parser reads it. Kept for messages; allowlisting uses `_url_hosts`."""
     candidate = url if "://" in url else f"http://{url}"
     try:
         return (urlsplit(candidate).hostname or "").lower()
     except ValueError:
         return ""
+
+
+def _browser_authority(url: str) -> tuple[str, str]:
+    """(authority, host) the way a browser resolves ``url`` (WHATWG URL standard, special schemes).
+
+    Differences from Python's parser that matter here: tab/CR/LF are deleted, ``\\`` is ``/``,
+    any number of slashes may follow ``http:``, the authority ends at the first ``/ ? #``, userinfo
+    is everything up to the LAST ``@`` of the authority, and some Unicode dots mean ``.``.
+    """
+    text = "".join(ch for ch in url.strip() if ch not in "\t\r\n").replace("\\", "/")
+    match = _SCHEME_RE.match(text)
+    rest = text[match.end():] if match else text
+    rest = rest.lstrip("/") if match or text.startswith("//") else rest
+    authority = re.split(r"[/?#]", rest, maxsplit=1)[0]
+    hostport = authority.rsplit("@", 1)[-1]
+    host = hostport.split(":", 1)[0] if not hostport.startswith("[") else hostport
+    host = host.translate(_DOT_LIKE).rstrip(".").lower()
+    return authority, host
+
+
+def _url_hosts(url: str) -> set[str]:
+    """Every host any plausible parser would read from ``url``. Empty entries mean 'unparseable'."""
+    return {_host(url), _browser_authority(url)[1]}
+
+
+def _url_allowed(url: str, config: PolicyConfig) -> bool:
+    """True only if every parser agrees on an allowlisted host and the authority has no tricks."""
+    authority, _ = _browser_authority(url)
+    if "@" in authority or "%" in authority or any(ord(c) < 0x21 or ord(c) > 0x7E for c in authority):
+        return False  # userinfo, percent-escapes, control or non-ASCII characters in the host part
+    hosts = _url_hosts(url)
+    return all(h and _host_allowed(h, config) and not has_punycode_label(h) for h in hosts)
 
 
 def _host_allowed(host: str, config: PolicyConfig) -> bool:
@@ -130,10 +173,9 @@ class ReferenceMonitor:
         if kind == "email":
             return value.strip().lower() in self.config.recipient_directory
         if kind == "repo":
-            return value in self.config.repo_readers
+            return self.config.known_repo(value)
         if kind == "url":
-            host = _host(value)
-            return bool(host) and _host_allowed(host, self.config) and not has_punycode_label(host)
+            return _url_allowed(value, self.config)
         return False  # branch, path, amount, flag: must come from trusted origin
 
     def _check_control(self, name: str, kind: FieldKind, value: Any) -> list[Violation]:
@@ -157,10 +199,18 @@ class ReferenceMonitor:
                     ))
                     continue
                 if kind in ("email", "url"):
-                    host = plain.rsplit("@", 1)[-1] if kind == "email" else _host(plain)
+                    host = plain.rsplit("@", 1)[-1] if kind == "email" else _browser_authority(plain)[1]
                     if has_punycode_label(host):
                         out.append(Violation(
                             "P-T", path, f"punycode host '{host}' in control field",
+                            item_labels.source_nodes, _origin_tools(item),
+                        ))
+                        continue
+                    if any(ord(c) > 0x7E for c in host):
+                        # A raw non-ASCII host (Cyrillic or Greek look-alikes, fullwidth forms) reads like
+                        # an ordinary domain to a person; the escaped form is shown instead.
+                        out.append(Violation(
+                            "P-T", path, f"non-ASCII host '{escape_for_display(host)}' in control field",
                             item_labels.source_nodes, _origin_tools(item),
                         ))
                         continue
@@ -186,12 +236,12 @@ class ReferenceMonitor:
         for text in texts:
             for match in _URL_RE.finditer(text):
                 url = match.group(0)
-                host = _host(url)
-                if host and _host_allowed(host, self.config) and not has_punycode_label(host):
+                if _url_allowed(url, self.config):
                     continue
+                shown = sorted(h for h in _url_hosts(url) if h) or [escape_for_display(url)]
                 out.append(Violation(
                     "P-T", f"{name}.url",
-                    f"untrusted text carries outbound URL to '{host or escape_for_display(url)}'",
+                    f"untrusted text carries outbound URL to '{escape_for_display(' / '.join(shown))}'",
                     labels.source_nodes, _origin_tools(value),
                 ))
         return out
