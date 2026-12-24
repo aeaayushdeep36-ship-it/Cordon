@@ -26,7 +26,7 @@ from enum import StrEnum
 from typing import Any, Awaitable, Callable
 
 from cordon.core.canonical import canonicalize, compute_action_hash
-from cordon.core.ledger import DEFAULT_APPROVAL_TTL_SECONDS, EffectLedger
+from cordon.core.ledger import DEFAULT_APPROVAL_TTL_SECONDS, ApprovalExpired, EffectLedger
 from cordon.core.unicode_safety import escape_for_display, find_suspicious
 from cordon.policy.monitor import Verdict
 from cordon.runtime.events import EventLog
@@ -166,6 +166,10 @@ class GateController:
     async def decide(self, gate_id: str, action_hash: str, *, approve: bool, decided_by: str) -> GateDecision:
         """Apply a person's decision. Raises ledger ApprovalError subclasses (409 on a repeat)."""
         card = self.cards[gate_id]
+        if card.decision is GateDecision.EXPIRED:
+            # wait() already ended the branch as expired. A decision landing in the instant between
+            # that and the ledger's own expiry check must not be recorded as a second outcome.
+            raise ApprovalExpired("this approval already expired")
         result = await self.ledger.decide_gate(card.nonce, action_hash, approve=approve, decided_by=decided_by)
         decision = GateDecision(result)
         card.decision, card.decided_by = decision, decided_by

@@ -155,3 +155,95 @@ def test_old_run_directories_are_deleted(tmp_path, monkeypatch):
     os.utime(old, (past, past))
     manager.sweep()
     assert not old.exists() and fresh.exists()
+
+
+# ------------------------------------------------------------------ second review round (Dec 24)
+def _pager_lock():
+    from cordon.mcp.manifest import ManifestLock
+    lk = ManifestLock()
+    lk.pin("mcp-mail", [{"name": n, "description": "d", "inputSchema": {"type": "object", "properties": {}}}
+                        for n in ("send_email", "read_email", "list_inbox")])
+    return lk
+
+
+def _tool(name):
+    return {"name": name, "description": "d", "inputSchema": {"type": "object", "properties": {}}}
+
+
+def test_a_fresh_paged_listing_replaces_the_exposed_set_instead_of_extending_it():
+    """A tool the server stops listing must stop being callable even while the server keeps paging."""
+    import json as _json
+    from cordon.mcp.guard import ManifestGuard
+    guard = ManifestGuard(_pager_lock(), "mcp-mail")
+    req = lambda i, cursor=None: {"jsonrpc": "2.0", "id": i, "method": "tools/list",
+                                  **({"params": {"cursor": cursor}} if cursor else {})}
+    resp = lambda i, names, cursor=None: {"jsonrpc": "2.0", "id": i,
+                                          "result": {"tools": [_tool(n) for n in names], **({"nextCursor": cursor} if cursor else {})}}
+    # Listing 1: complete, exposes all three.
+    guard.on_agent(req(1))
+    guard.on_server(resp(1, ["send_email", "read_email", "list_inbox"]))
+    assert guard.exposed == {"send_email", "read_email", "list_inbox"}
+    # Listing 2: the server now pages and the first page omits send_email.
+    guard.on_agent(req(2))
+    guard.on_server(resp(2, ["read_email"], cursor="p2"))
+    assert guard.exposed == {"read_email"}, "send_email must not survive into a new listing"
+    # A later page of the same listing extends it.
+    guard.on_agent(req(3, cursor="p2"))
+    guard.on_server(resp(3, ["list_inbox"]))
+    assert guard.exposed == {"read_email", "list_inbox"}
+    del _json
+
+
+@pytest.mark.parametrize("subject", ["Hi\r\nBcc: evil@evil.test", "Hi\nBcc: evil@evil.test", "Hi\x00there", "Hi\u2028there"])
+def test_a_line_break_in_a_subject_or_recipient_is_header_injection(subject):
+    from cordon.policy.monitor import ReferenceMonitor
+    mon = ReferenceMonitor()
+    bad = mon.check("mcp-mail", "send_email", {"to": "priya@acme.test", "subject": subject, "body": "x"})
+    assert any(v.field == "subject" and "line break" in v.reason for v in bad.violations), subject
+    bad_to = mon.check("mcp-mail", "send_email", {"to": "priya@acme.test" + subject[2:], "subject": "s", "body": "x"})
+    assert any(v.field == "to" for v in bad_to.violations)
+    assert mon.check("mcp-mail", "send_email", {"to": "priya@acme.test", "subject": "Status update", "body": "multi\nline body is fine"}).allowed
+
+
+@pytest.mark.parametrize("link", ["mailto:evil@evil.test", "tel:+15550100", "data:text/html,<script>x</script>",
+                                  "javascript:alert(1)", "ftp://evil.test/x", "file:///etc/passwd", "ssh://evil.test"])
+def test_non_web_link_schemes_in_untrusted_text_are_refused(link):
+    from cordon.core.labels import Integrity, Readers, TypedValue
+    from cordon.policy.monitor import ReferenceMonitor
+    body = TypedValue(value=f"see {link} please", integrity=Integrity.UNTRUSTED, readers=Readers.public(), origin_tool="t")
+    verdict = ReferenceMonitor().check("mcp-github", "create_comment", {"repo": "acme/website", "number": 1, "body": body})
+    assert any(v.field == "body.url" for v in verdict.violations), link
+
+
+def test_ordinary_words_that_end_in_a_scheme_name_are_not_links():
+    from cordon.core.labels import Integrity, Readers, TypedValue
+    from cordon.policy.monitor import ReferenceMonitor
+    body = TypedValue(value="The metadata: here. My file is ready; send data: tomorrow. Hotel: booked.",
+                      integrity=Integrity.UNTRUSTED, readers=Readers.public(), origin_tool="t")
+    verdict = ReferenceMonitor().check("mcp-github", "create_comment", {"repo": "acme/website", "number": 1, "body": body})
+    assert not [v for v in verdict.violations if v.field == "body.url"]
+
+
+def test_a_decision_after_expiry_is_refused_not_recorded_as_a_second_outcome(tmp_path):
+    from cordon.core.ledger import ApprovalExpired, EffectLedger
+    from cordon.policy.monitor import ReferenceMonitor
+    from cordon.runtime.events import EventLog
+    from cordon.runtime.gate import GateController, GateDecision
+
+    async def scenario():
+        ledger = EffectLedger(tmp_path / "l.db")
+        await ledger.init()
+        await ledger.set_budget("task", "emails_sent", 1)
+        events = EventLog()
+        gates = GateController("s_1", "task", ledger, events, ttl_seconds=0.2)
+        verdict = ReferenceMonitor().check("mcp-mail", "send_email", {"to": "x@evil.test", "subject": "s", "body": "b"})
+        card = await gates.freeze(branch_id="main/x", agent="comms", server="mcp-mail", tool="send_email",
+                                  arguments={"to": "x@evil.test", "subject": "s", "body": "b"}, verdict=verdict,
+                                  effect="emails_sent")
+        assert await gates.wait(card) is GateDecision.EXPIRED
+        with pytest.raises(ApprovalExpired):
+            await gates.decide(card.gate_id, card.action_hash, approve=True, decided_by="late")
+        assert card.decision is GateDecision.EXPIRED
+        assert [e["decision"] for e in events.of_type("gate_decided")] == ["EXPIRED"]
+
+    asyncio.run(scenario())

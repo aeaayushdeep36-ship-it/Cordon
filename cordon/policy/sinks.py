@@ -88,6 +88,9 @@ class SinkSpec:
     # guessed `recipient` instead of `to`) would otherwise skip the control-field checks.
     # None means unknown (unregistered tools, which are already checked fail-closed).
     arg_names: frozenset[str] | None = None
+    # Arguments a backend may copy into a protocol header (an email subject). A line break in one is
+    # a header-injection vector (``Subject: x\r\nBcc: evil@...``), whoever wrote the value.
+    header_fields: tuple[str, ...] = ()
 
 
 def _repo_result_readers(args: Mapping[str, Any], config: PolicyConfig) -> Readers:
@@ -126,6 +129,7 @@ SANDBOX_SINKS: dict[tuple[str, str], SinkSpec] = {
         result_readers=_internal,
         effect="emails_sent",
         arg_names=frozenset({"to", "cc", "bcc", "subject", "body"}),
+        header_fields=("subject",),
     ),
     # Vault documents are written by the organisation: trusted integrity, internal readers.
     ("mcp-vault", "list_files"): SinkSpec({}, result_integrity=Integrity.TRUSTED, result_readers=_internal,

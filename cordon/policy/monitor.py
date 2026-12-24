@@ -40,6 +40,7 @@ _URL_RE = re.compile(
     r"""(?ix)
     (?:\b[a-z][a-z0-9+.-]*:[/\\]+[^\s<>"'`)\]]+)                # scheme:/host, scheme://host, scheme:\\host
     | (?:(?<![\w:/\\])[/\\]{2}[^\s<>"'`)\]/\\][^\s<>"'`)\]]*)   # protocol-relative //host/path
+    | (?:\b(?:mailto|tel|sms|data|javascript|vbscript|file|ftp|ftps|sftp|ssh|ws|wss):[^\s<>"'`)\]]+)  # non-web schemes
     | (?:\bwww\.[^\s<>"'`)\]]+)                                 # www.example.com/...
     | (?:\b(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?/[^\s<>"'`)\]]*)  # bare host/path, e.g. evil.test/?d=
     """
@@ -270,6 +271,15 @@ class ReferenceMonitor:
         for name in spec.url_scan_fields:
             if name in arguments and name not in spec.control_fields:
                 violations.extend(self._check_urls(name, arguments[name]))
+        for name in (*spec.header_fields, *(n for n, k in spec.control_fields.items() if k == "email")):
+            if name in arguments:
+                for text in _strings(raw(arguments[name])):
+                    if any(ch in text for ch in "\r\n\x00\x0b\x0c\x85\u2028\u2029"):
+                        violations.append(Violation(
+                            "P-T", name,
+                            f"line break or NUL in '{name}': '{escape_for_display(text)[:80]}'",
+                            labels_of(arguments[name]).source_nodes, _origin_tools(arguments[name]),
+                        ))
 
         data = labels_of(dict(arguments))
         destination = None
