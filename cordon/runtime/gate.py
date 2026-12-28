@@ -67,8 +67,8 @@ class GateCard:
     _future: asyncio.Future | None = field(default=None, repr=False)
 
     def public(self) -> dict[str, Any]:
-        """What the approval screen receives. Raw arguments stay server-side."""
-        skip = {"_future", "arguments", "decision"}
+        """What the approval screen receives. Raw arguments stay server-side; internal tracking excluded."""
+        skip = {"_future", "arguments", "decision", "opened_at", "client_id"}
         data = {f.name: copy.deepcopy(getattr(self, f.name)) for f in fields(self) if f.name not in skip}
         data["decision"] = self.decision.value if self.decision else None
         # Every string a person sees is escaped: reader names, reasons and origins can carry
