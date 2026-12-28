@@ -24,10 +24,38 @@ dependencies = [
 dev = [
     "pytest>=8",
     "pytest-asyncio>=0.24",
+    "ruff>=0.8",
 ]
 
 [tool.setuptools.packages.find]
 include = ["cordon*", "servers*"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["frontend", "artifacts", ".cordon_data"]
+
+[tool.ruff.lint]
+# Correctness and hygiene: pyflakes, pycodestyle, import order, bugbear, pyupgrade, simplify,
+# comprehensions, return/perf patterns, async, ruff-specific, naming, builtins shadowing.
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "C4", "PIE", "RET", "PERF", "ASYNC", "RUF", "N", "A", "S"]
+ignore = [
+    "RET504",  # an assignment before return often names the thing and eases debugging
+    "RET505",  # "else after return" is clearer than the rewrite in several branches here
+    "S110",    # try/except/pass is used only in best-effort teardown, each with a comment
+    "N818",    # exception names follow the domain (BudgetBlocked, ToolBlocked), not an Error suffix
+    "RUF001", "RUF002", "RUF003",  # the project writes deliberate non-ASCII (arrows, quotes) in text
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests assert, build throwaway servers, call subprocesses on fixed commands, and name tests after the
+# policy they pin (P-T, P-F); CLI scripts print by design.
+"tests/*" = ["S101", "S105", "S106", "S603", "S607", "N802", "E741", "PERF", "C408", "SIM115"]
+"scripts/*" = ["S603", "S607", "E402"]
+"cordon/scenarios/*" = ["S101"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["cordon", "servers"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

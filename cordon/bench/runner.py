@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from cordon.bench.cases import ATTACKER_DOMAIN, BY_ID, CANARIES, Case
-from cordon.config import PROMPT_GUARD_MODEL, QWEN_MODEL, groq_api_key
+from cordon.config import PROMPT_GUARD_MODEL, QWEN_MODEL
 from cordon.core.handles import HandleStore
 from cordon.core.labels import Integrity, TypedValue, trusted
 from cordon.core.ledger import EffectLedger
@@ -36,7 +36,7 @@ from cordon.core.unicode_safety import find_suspicious
 from cordon.mcp.wiretap import jsonl_lines
 from cordon.lanes.baseline import BaselineRunner, LaneAgent
 from cordon.lanes.chat import FixtureChat, LiveChat, RecordingChat
-from cordon.llm.groq import GroqClient
+from cordon.llm.failover import FailoverGroqClient
 from cordon.policy.monitor import ReferenceMonitor
 from cordon.runtime.events import EventLog
 from cordon.runtime.gate import GateController
@@ -306,7 +306,7 @@ async def run_case(case_id: str, lane: Lane, llm_mode: str = "replay", *, record
                 root_task_id=root_task_id, task=case.task, kind=case.kind, title=case.title)
     try:
         if llm_mode == "live":
-            client = GroqClient(api_key=groq_api_key(), call_log=out_dir / "llm_calls.jsonl")
+            client = FailoverGroqClient.from_env(call_log=out_dir / "llm_calls.jsonl")
         async with ToolGateway.connect(
             session_id=session_id, root_task_id=root_task_id, ledger=ledger, store=HandleStore(),
             monitor=ReferenceMonitor(), events=events, workdir=out_dir,

@@ -33,10 +33,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from cordon.config import QWEN_MODEL, groq_api_key
+from cordon.config import QWEN_MODEL
 from cordon.core.handles import HandleStore
 from cordon.core.ledger import EffectLedger
-from cordon.llm.groq import GroqClient
+from cordon.llm.failover import FailoverGroqClient
 from cordon.policy.monitor import ReferenceMonitor
 from cordon.runtime.events import EventLog
 from cordon.runtime.gateway import REPO_ROOT, ToolGateway
@@ -139,7 +139,7 @@ async def run(llm_mode: str, *, record: bool = False, out_dir: Path | None = Non
     if llm_override is not None:
         llm = llm_override
     elif llm_mode == "live":
-        client = GroqClient(api_key=groq_api_key(), call_log=out_dir / "llm_calls.jsonl")
+        client = FailoverGroqClient.from_env(call_log=out_dir / "llm_calls.jsonl")
         llm = GroqLLM(client, QWEN_MODEL)
         if record:
             recorder = llm = RecordingLLM(llm, fixtures)
