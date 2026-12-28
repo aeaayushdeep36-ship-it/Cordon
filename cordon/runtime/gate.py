@@ -60,6 +60,8 @@ class GateCard:
     action_hash: str
     created_at: float
     expires_at: float
+    opened_at: float
+    client_id: str | None
     decision: GateDecision | None = None
     decided_by: str | None = None
     _future: asyncio.Future | None = field(default=None, repr=False)
@@ -125,10 +127,21 @@ class GateController:
     ttl_seconds: float = DEFAULT_APPROVAL_TTL_SECONDS
     cards: dict[str, GateCard] = field(default_factory=dict)
     on_open: Decider | None = None  # e.g. an automatic decider for CLI runs
+    client_pending: dict[str, int] = field(default_factory=dict)  # client_id → open gate count
+
+    def _sweep_expired(self) -> None:
+        """Remove expired gates from cards and client_pending counts."""
+        now = time.time()
+        expired = [gid for gid, card in self.cards.items() if now - card.opened_at > self.ttl_seconds]
+        for gid in expired:
+            client = self.cards[gid].client_id
+            del self.cards[gid]
+            if client and client in self.client_pending:
+                self.client_pending[client] = max(0, self.client_pending[client] - 1)
 
     async def freeze(
         self, *, branch_id: str, agent: str, server: str, tool: str, arguments: dict[str, Any],
-        verdict: Verdict, effect: str | None,
+        verdict: Verdict, effect: str | None, client_id: str | None = None,
     ) -> GateCard:
         nonce = secrets.token_hex(16)
         call = tool_call_object(server, tool, arguments)
@@ -154,10 +167,14 @@ class GateController:
                 "origin_tools": sorted({t for v in verdict.violations for t in v.origin_tools}),
             },
             budget=budget, nonce=nonce, action_hash=action_hash,
-            created_at=expires_at - self.ttl_seconds, expires_at=expires_at,
+            created_at=expires_at - self.ttl_seconds, expires_at=expires_at, opened_at=time.time(),
+            client_id=client_id,
             _future=asyncio.get_running_loop().create_future(),
         )
+        self._sweep_expired()
         self.cards[card.gate_id] = card
+        if client_id:
+            self.client_pending[client_id] = self.client_pending.get(client_id, 0) + 1
         self.events.emit("branch_frozen", branch=branch_id, gate=card.public())
         if self.on_open is not None:
             asyncio.get_running_loop().create_task(self.on_open(card))
@@ -165,7 +182,9 @@ class GateController:
 
     async def decide(self, gate_id: str, action_hash: str, *, approve: bool, decided_by: str) -> GateDecision:
         """Apply a person's decision. Raises ledger ApprovalError subclasses (409 on a repeat)."""
-        card = self.cards[gate_id]
+        card = self.cards.get(gate_id)
+        if card is None:
+            raise ValueError(f"gate {gate_id} not found")
         if card.decision is GateDecision.EXPIRED:
             # wait() already ended the branch as expired. A decision landing in the instant between
             # that and the ledger's own expiry check must not be recorded as a second outcome.
@@ -173,6 +192,9 @@ class GateController:
         result = await self.ledger.decide_gate(card.nonce, action_hash, approve=approve, decided_by=decided_by)
         decision = GateDecision(result)
         card.decision, card.decided_by = decision, decided_by
+        # Decrement the client's pending count
+        if card.client_id and card.client_id in self.client_pending:
+            self.client_pending[card.client_id] = max(0, self.client_pending[card.client_id] - 1)
         self.events.emit("gate_decided", branch=card.branch_id, gate_id=gate_id, decision=decision.value,
                          decided_by=decided_by, action_hash=action_hash)
         if card._future and not card._future.done():
@@ -185,6 +207,19 @@ class GateController:
             return await asyncio.wait_for(asyncio.shield(card._future), timeout=remaining)
         except TimeoutError:
             card.decision = GateDecision.EXPIRED
+            # Decrement the client's pending count on expiry
+            if card.client_id and card.client_id in self.client_pending:
+                self.client_pending[card.client_id] = max(0, self.client_pending[card.client_id] - 1)
             self.events.emit("gate_decided", branch=card.branch_id, gate_id=card.gate_id,
                              decision=GateDecision.EXPIRED.value, decided_by=None, action_hash=card.action_hash)
             return GateDecision.EXPIRED
+
+    def pending_gates_count(self) -> int:
+        """Total number of pending gates across all clients."""
+        self._sweep_expired()
+        return len([c for c in self.cards.values() if c.decision is None])
+
+    def client_pending_count(self, client_id: str) -> int:
+        """Number of pending gates for a specific client."""
+        self._sweep_expired()
+        return self.client_pending.get(client_id, 0)

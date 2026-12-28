@@ -37,6 +37,8 @@ from cordon.runtime.events import EventLog
 from cordon.sandbox import data_dir
 
 MAX_ACTIVE_RUNS = 1
+MAX_PENDING_GATES_PER_CLIENT = 5  # limit open gates a single visitor can have undecided
+MAX_PENDING_GATES_GLOBAL = 50  # deployment-wide cap: reject new gates when this many are pending
 RUN_RETENTION_SECONDS = 3600
 TERMINAL = "task_finished"
 ABANDON_SECONDS = 20
@@ -78,7 +80,9 @@ class _LiveDay:
         return max(0, _live_runs_per_day() - self.count)
 
     def take(self) -> bool:
-        if self.left() == 0:
+        """Atomically check and decrement the daily quota. Returns False if exhausted."""
+        self._roll()
+        if self.count >= _live_runs_per_day():
             return False
         self.count += 1
         return True
