@@ -14,8 +14,8 @@ import sqlite3
 import tempfile
 import threading
 import time
+from collections.abc import Callable, Iterable
 from pathlib import Path
-from typing import Callable, Iterable
 
 from mcp.server.mcpserver import MCPServer
 

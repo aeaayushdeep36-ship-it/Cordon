@@ -8,8 +8,9 @@ field, every string is scanned for URLs, and the destination is public.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Any, Callable, Literal, Mapping
+from typing import Any, Literal
 
 from cordon.core.labels import Integrity, Readers
 from cordon.policy.config import INTERNAL, PolicyConfig

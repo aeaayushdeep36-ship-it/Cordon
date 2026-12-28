@@ -94,7 +94,7 @@ class GroqClient:
     api_key: str
     base_url: str = GROQ_BASE_URL
     limiters: dict[str, RateLimiter] = field(
-        default_factory=lambda: {m: RateLimiter(l) for m, l in GROQ_FREE_LIMITS.items()}
+        default_factory=lambda: {model: RateLimiter(limits) for model, limits in GROQ_FREE_LIMITS.items()}
     )
     transport: httpx.AsyncBaseTransport | None = None
     call_log: Path | None = None

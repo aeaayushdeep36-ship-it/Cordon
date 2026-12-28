@@ -10,9 +10,10 @@ from __future__ import annotations
 
 import dataclasses
 import string
+from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any, Iterable
+from typing import Any
 
 
 class Integrity(StrEnum):

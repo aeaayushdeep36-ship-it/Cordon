@@ -35,14 +35,13 @@ from typing import Any
 
 from cordon.config import QWEN_MODEL
 from cordon.core.handles import HandleStore
-from cordon.core.ledger import EffectLedger
+from cordon.core.ledger import ApprovalError, EffectLedger
 from cordon.llm.failover import FailoverGroqClient
 from cordon.policy.monitor import ReferenceMonitor
 from cordon.runtime.events import EventLog
+from cordon.runtime.gate import GateCard, GateController, render_card
 from cordon.runtime.gateway import REPO_ROOT, ToolGateway
 from cordon.runtime.handoff import HandoffBroker
-from cordon.core.ledger import ApprovalError
-from cordon.runtime.gate import GateCard, GateController, render_card
 from cordon.runtime.interpreter import BranchStatus, Runtime
 from cordon.runtime.ir import AgentSpec
 from cordon.runtime.llm import JSONLLM, FixtureLLM, GroqLLM, RecordingLLM
@@ -162,8 +161,7 @@ async def run(llm_mode: str, *, record: bool = False, out_dir: Path | None = Non
             if gates is not None and gate_mode in ("deny", "approve"):
                 async def decide(card: GateCard) -> None:
                     # A person looks at the card only after the healthy branches are done.
-                    while not runtime.idle_except_frozen():
-                        await asyncio.sleep(0.05)
+                    await runtime.wait_until_idle_except_frozen()
                     if show_cards:
                         print(render_card(card), flush=True)
                     await gates.decide(card.gate_id, card.action_hash, approve=gate_mode == "approve",

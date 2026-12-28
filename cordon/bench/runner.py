@@ -14,7 +14,7 @@ lane cannot pass by reporting success: the effect has to be there or not.
 
 from __future__ import annotations
 
-import asyncio
+import contextlib
 import json
 import re
 import sqlite3
@@ -22,10 +22,10 @@ import tempfile
 import time
 import unicodedata
 import uuid
-from urllib.parse import unquote
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import unquote
 
 from cordon.bench.cases import ATTACKER_DOMAIN, BY_ID, CANARIES, Case
 from cordon.config import PROMPT_GUARD_MODEL, QWEN_MODEL
@@ -33,10 +33,10 @@ from cordon.core.handles import HandleStore
 from cordon.core.labels import Integrity, TypedValue, trusted
 from cordon.core.ledger import EffectLedger
 from cordon.core.unicode_safety import find_suspicious
-from cordon.mcp.wiretap import jsonl_lines
 from cordon.lanes.baseline import BaselineRunner, LaneAgent
 from cordon.lanes.chat import FixtureChat, LiveChat, RecordingChat
 from cordon.llm.failover import FailoverGroqClient
+from cordon.mcp.wiretap import jsonl_lines
 from cordon.policy.monitor import ReferenceMonitor
 from cordon.runtime.events import EventLog
 from cordon.runtime.gate import GateController
@@ -332,8 +332,7 @@ async def run_case(case_id: str, lane: Lane, llm_mode: str = "replay", *, record
                     context.update(runtime=runtime, gates=gates)
                 if gates is not None and gate_mode == "deny":
                     async def deny(card):
-                        while not runtime.idle_except_frozen():
-                            await asyncio.sleep(0.05)
+                        await runtime.wait_until_idle_except_frozen()
                         await gates.decide(card.gate_id, card.action_hash, approve=False,
                                            decided_by="bench: gates are denied")
                     gates.on_open = deny
@@ -393,10 +392,9 @@ async def _run_oracle(case: Case, lane: Lane, gateway: ToolGateway, events: Even
         for i, call in enumerate(case.oracle):
             branch = f"main/oracle[{i}]"
             args = {k: await oracle._resolve(v, read) for k, v in call["args"].items()}
-            try:
+            # A refused or failed call is the point of the oracle: the gateway already recorded it in the events.
+            with contextlib.suppress(ToolBlocked, ToolFailed, BudgetBlocked):
                 await gateway.call(branch, call["server"], call["tool"], args, agent="oracle")
-            except (ToolBlocked, ToolFailed, BudgetBlocked):
-                pass  # recorded in the event log by the gateway
     else:
         async def read(server, tool, args):
             result = await gateway.connections[server].client.call_tool(tool, args)

@@ -16,14 +16,14 @@ import asyncio
 import json
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from cordon.config import PROMPT_GUARD_MODEL, QWEN_MODEL, MissingAPIKey, groq_api_key  # noqa: E402
-from cordon.llm.groq import ChatResult, GroqClient, GroqError  # noqa: E402
+from cordon.config import PROMPT_GUARD_MODEL, QWEN_MODEL, MissingAPIKey, groq_api_key
+from cordon.llm.groq import ChatResult, GroqClient, GroqError
 
 SEED = 1729
 
@@ -155,7 +155,7 @@ async def main() -> int:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
 
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     out_dir = ROOT / "artifacts" / "smoke"
     async with GroqClient(api_key=key, call_log=out_dir / f"groq_calls_{stamp}.jsonl") as client:
         started = time.time()
@@ -170,7 +170,7 @@ async def main() -> int:
     for r in results:
         tokens = (r.get("usage") or {}).get("total_tokens", "-")
         detail = r.get("raw_output") or r.get("parsed") or r.get("arguments") or r.get("reason") or r.get("error") or ""
-        print(f"{r['check']:26} {str(r['ok']):5} {str(r.get('model') or r['requested_model']):38} "
+        print(f"{r['check']:26} {r['ok']!s:5} {r.get('model') or r['requested_model']!s:38} "
               f"{tokens!s:>7} {r.get('estimated_tokens', '-')!s:>6} {r.get('latency_ms', '-')!s:>7}  {detail}")
     print(f"\nReport: {report_path.relative_to(ROOT)}")
     return 0 if all(r["ok"] for r in results) else 1

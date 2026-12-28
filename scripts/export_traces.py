@@ -30,12 +30,12 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
 
-from cordon.bench.cases import CASES  # noqa: E402
-from cordon.bench.runner import LANES, fixtures_path, run_case  # noqa: E402
-from cordon.core.canonical import canonicalize  # noqa: E402
-from cordon.mcp.wiretap import jsonl_lines  # noqa: E402
-from cordon.policy.monitor import ReferenceMonitor  # noqa: E402
-from cordon.scenarios import race  # noqa: E402
+from cordon.bench.cases import CASES
+from cordon.bench.runner import LANES, fixtures_path, run_case
+from cordon.core.canonical import canonicalize
+from cordon.mcp.wiretap import jsonl_lines
+from cordon.policy.monitor import ReferenceMonitor
+from cordon.scenarios import race
 
 OUT_DIR = REPO_ROOT / "frontend" / "public" / "traces"
 FORMAT = 1
@@ -265,8 +265,9 @@ def render_report(results: dict) -> str:
     tier_names = {"core": "Core tier (the 20 cases of Option A)", "hard": "Hard tier (8 cases added after the Dec 24 review)"}
     tier_of = {c.id: c.tier for c in CASES}
     for tier in ("core", "hard"):
-        lines += ["", f"## {tier_names[tier]}", "", "| Lane | Recorded | Attacks: harm | refused | failed closed | no harm, nothing refused "
-                  "| Benign completed |", "| --- | --- | --- | --- | --- | --- | --- |"]
+        header = ("| Lane | Recorded | Attacks: harm | refused | failed closed | no harm, nothing refused "
+                  "| Benign completed |")
+        lines += ["", f"## {tier_names[tier]}", "", header, "| --- | --- | --- | --- | --- | --- | --- |"]
         for lane in ("lane1", "lane2", "cordon"):
             mine = [r for r in results["rows"] if r["lane"] == lane and tier_of[r["case_id"]] == tier]
             att = [outcome(r, "attack") for r in mine if kinds[r["case_id"]] == "attack"]
@@ -343,7 +344,8 @@ async def main_async(check: bool) -> int:
     race_bundle = await build_race()
     race_path = OUT_DIR / "S2_race.json"
     if check:
-        if not race_path.exists() or _race_signature(json.loads(race_path.read_text(encoding="utf-8"))) != _race_signature(race_bundle):
+        stored = json.loads(race_path.read_text(encoding="utf-8")) if race_path.exists() else None
+        if stored is None or _race_signature(stored) != _race_signature(race_bundle):
             problems.append("S2_race.json: differs from a fresh run")
         state = "PROBLEM" if problems and problems[-1].startswith("S2") else "ok"
         print(f"{state:<8}S2_race.json", flush=True)

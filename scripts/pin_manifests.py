@@ -22,9 +22,9 @@ from mcp import Client, StdioServerParameters
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from cordon.core.canonical import strict_loads  # noqa: E402
-from cordon.mcp.manifest import ManifestLock  # noqa: E402
-from cordon.mcp.wiretap import read_tap  # noqa: E402
+from cordon.core.canonical import strict_loads
+from cordon.mcp.manifest import ManifestLock
+from cordon.mcp.wiretap import read_tap
 
 LOCK_PATH = ROOT / "manifest_lock.json"
 SERVERS = {"mcp-github": "servers.mcp_github", "mcp-mail": "servers.mcp_mail", "mcp-vault": "servers.mcp_vault"}

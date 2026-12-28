@@ -14,9 +14,10 @@ import hashlib
 import json
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Literal
+from typing import Any, Literal
 
 Direction = Literal["agent->server", "server->agent"]
 # forwarded: sent on (possibly rewritten); rejected: malformed JSON-RPC;

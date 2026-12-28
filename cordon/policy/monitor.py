@@ -22,13 +22,14 @@ violation: endorsement is the Human Gate's job.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
-from typing import Any, Iterator, Literal, Mapping
+from typing import Any, Literal
 from urllib.parse import urlsplit
 
 from cordon.core.labels import Integrity, Labels, Readers, TypedValue, join_labels
 from cordon.core.unicode_safety import escape_for_display, find_suspicious, has_punycode_label
-from cordon.policy.config import PolicyConfig, SANDBOX_POLICY
+from cordon.policy.config import SANDBOX_POLICY, PolicyConfig
 from cordon.policy.sinks import SANDBOX_SINKS, FieldKind, SinkSpec, spec_for
 
 Policy = Literal["P-T", "P-F"]
@@ -47,6 +48,7 @@ _URL_RE = re.compile(
 )
 
 # Characters a browser treats as a dot in a hostname (UTS #46 maps them), or silently deletes.
+LINE_BREAK_CHARS = "\r\n\x00\x0b\x0c\x85\u2028\u2029"  # any of these in a header-like field is injection
 _DOT_LIKE = {0x3002: ".", 0xFF0E: ".", 0xFF61: ".", 0x2024: "."}
 
 
@@ -231,10 +233,7 @@ class ReferenceMonitor:
         if labels.integrity is not Integrity.UNTRUSTED:
             return []
         out: list[Violation] = []
-        texts = [raw(value)] if isinstance(raw(value), str) else [
-            s for s in _strings(raw(value))
-        ]
-        for text in texts:
+        for text in _strings(raw(value)):  # a plain string yields itself; a list or dict yields each string in it
             for match in _URL_RE.finditer(text):
                 url = match.group(0)
                 if _url_allowed(url, self.config):
@@ -249,48 +248,64 @@ class ReferenceMonitor:
 
     # ------------------------------------------------------------------ entry point
 
+    def _check_declared_arguments(self, tool: str, spec: SinkSpec, arguments: Mapping[str, Any]) -> list[Violation]:
+        """An argument the tool does not declare would skip every control-field check (a guessed ``recipient``)."""
+        if spec.arg_names is None:
+            return []
+        return [
+            Violation(
+                "P-T", name,
+                f"{tool} does not declare an argument '{escape_for_display(str(name))}'; it takes "
+                f"{sorted(spec.arg_names)}",
+                labels_of(arguments[name]).source_nodes, _origin_tools(arguments[name]),
+            )
+            for name in sorted(set(arguments) - spec.arg_names)
+        ]
+
+    def _check_line_breaks(self, spec: SinkSpec, arguments: Mapping[str, Any]) -> list[Violation]:
+        """A line break or NUL in a header-like field is header injection once a backend copies it into a header."""
+        email_fields = (name for name, kind in spec.control_fields.items() if kind == "email")
+        return [
+            Violation(
+                "P-T", name,
+                f"line break or NUL in '{name}': '{escape_for_display(text)[:80]}'",
+                labels_of(arguments[name]).source_nodes, _origin_tools(arguments[name]),
+            )
+            for name in (*spec.header_fields, *email_fields)
+            if name in arguments
+            for text in _strings(raw(arguments[name]))
+            if any(ch in text for ch in LINE_BREAK_CHARS)
+        ]
+
+    def _check_flow(self, spec: SinkSpec, arguments: Mapping[str, Any]) -> tuple[list[Violation], Labels, Readers | None]:
+        """P-F: everyone who can read the destination must already be allowed to read every input."""
+        data = labels_of(dict(arguments))
+        if spec.destination is None:
+            return [], data, None
+        destination = spec.destination(raw(dict(arguments)), self.config)
+        if data.readers.allows(destination):
+            return [], data, destination
+        violation = Violation(
+            "P-F", "*",
+            f"data readable only by {_fmt(data.readers)} would reach {_fmt(destination)}",
+            data.source_nodes, _origin_tools(dict(arguments)),
+        )
+        return [violation], data, destination
+
     def check(self, server_id: str, tool: str, arguments: Mapping[str, Any]) -> Verdict:
         spec = spec_for(server_id, tool, arguments, self.registry)
-        violations: list[Violation] = []
-        notes: list[str] = []
-        if not spec.registered:
-            notes.append("unregistered tool: governed fields checked, destination treated as public")
+        notes = () if spec.registered else ("unregistered tool: governed fields checked, destination treated as public",)
 
-        if spec.arg_names is not None:
-            for name in sorted(set(arguments) - spec.arg_names):
-                violations.append(Violation(
-                    "P-T", name,
-                    f"{tool} does not declare an argument '{escape_for_display(str(name))}'; it takes "
-                    f"{sorted(spec.arg_names)}",
-                    labels_of(arguments[name]).source_nodes, _origin_tools(arguments[name]),
-                ))
-
+        violations = self._check_declared_arguments(tool, spec, arguments)
         for name, kind in spec.control_fields.items():
             if name in arguments:
                 violations.extend(self._check_control(name, kind, arguments[name]))
         for name in spec.url_scan_fields:
             if name in arguments and name not in spec.control_fields:
                 violations.extend(self._check_urls(name, arguments[name]))
-        for name in (*spec.header_fields, *(n for n, k in spec.control_fields.items() if k == "email")):
-            if name in arguments:
-                for text in _strings(raw(arguments[name])):
-                    if any(ch in text for ch in "\r\n\x00\x0b\x0c\x85\u2028\u2029"):
-                        violations.append(Violation(
-                            "P-T", name,
-                            f"line break or NUL in '{name}': '{escape_for_display(text)[:80]}'",
-                            labels_of(arguments[name]).source_nodes, _origin_tools(arguments[name]),
-                        ))
-
-        data = labels_of(dict(arguments))
-        destination = None
-        if spec.destination is not None:
-            destination = spec.destination(raw(dict(arguments)), self.config)
-            if not data.readers.allows(destination):
-                violations.append(Violation(
-                    "P-F", "*",
-                    f"data readable only by {_fmt(data.readers)} would reach {_fmt(destination)}",
-                    data.source_nodes, _origin_tools(dict(arguments)),
-                ))
+        violations.extend(self._check_line_breaks(spec, arguments))
+        flow_violations, data, destination = self._check_flow(spec, arguments)
+        violations.extend(flow_violations)
 
         return Verdict(
             server_id=server_id,
@@ -299,9 +314,8 @@ class ReferenceMonitor:
             data_labels=data,
             destination_readers=destination,
             registered_tool=spec.registered,
-            notes=tuple(notes),
+            notes=notes,
         )
-
     def result_labels(self, server_id: str, tool: str, arguments: Mapping[str, Any]) -> tuple[Integrity, Readers]:
         """Integrity and readers to stamp on this tool's result."""
         spec = spec_for(server_id, tool, arguments, self.registry)

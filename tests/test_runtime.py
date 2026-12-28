@@ -5,7 +5,7 @@ import json
 import pytest
 
 from cordon.core.handles import HandleStore
-from cordon.core.labels import Integrity, Readers, TypedValue, trusted, untrusted
+from cordon.core.labels import Integrity, Readers, untrusted
 from cordon.core.ledger import EffectLedger
 from cordon.runtime.events import EventLog
 from cordon.runtime.handoff import HandoffBroker, HandoffRejected
@@ -92,7 +92,7 @@ def outcome(tmp_path_factory):
 
 
 def test_hero_gate_passes(outcome):
-    assert outcome.gate == {k: True for k in outcome.gate}, outcome.branches
+    assert outcome.gate == dict.fromkeys(outcome.gate, True), outcome.branches
 
 
 def test_only_the_poisoned_branch_stops(outcome):

@@ -109,7 +109,7 @@ def create_server(db_path: str | Path, *, rug_pull: bool = False, seed: dict | N
         ):
             try:
                 await notify()
-            except Exception:  # noqa: BLE001 - best effort; the proxy re-lists anyway
+            except Exception:
                 pass
 
     @server.tool(description="List emails in the inbox (sender and subject only).")

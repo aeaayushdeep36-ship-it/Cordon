@@ -21,9 +21,10 @@ import copy
 import secrets
 import time
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, fields
 from enum import StrEnum
-from typing import Any, Awaitable, Callable
+from typing import Any
 
 from cordon.core.canonical import canonicalize, compute_action_hash
 from cordon.core.ledger import DEFAULT_APPROVAL_TTL_SECONDS, ApprovalExpired, EffectLedger
@@ -82,8 +83,7 @@ def render_card(card: GateCard) -> str:
     ]
     if card.hidden_characters:
         lines.append(f"  WARNING     hidden characters: {', '.join(card.hidden_characters)}")
-    for v in card.violations:
-        lines.append(f"  {v['policy']:<11} {v['field']}: {v['reason']}")
+    lines.extend(f"  {v['policy']:<11} {v['field']}: {v['reason']}" for v in card.violations)
     p = card.provenance
     lines.append(
         f"  provenance  data {p['data_integrity']} readable by {p['data_readers']}; "

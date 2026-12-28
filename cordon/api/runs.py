@@ -20,9 +20,10 @@ import os
 import shutil
 import time
 import uuid
+from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, AsyncIterator, Literal
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -214,7 +215,7 @@ class RunManager:
                 # RESERVED with a lease in the run's own ledger, which is discarded with the run.
                 run.status, run.error = "cancelled", "cancelled: nobody was watching this run"
                 run.events.emit(TERMINAL, error=run.error)
-            except Exception as exc:  # noqa: BLE001 - reported to the client, never re-raised
+            except Exception as exc:
                 run.status, run.error = "failed", f"{type(exc).__name__}: {exc}"
                 run.events.emit(TERMINAL, error=run.error)
 
