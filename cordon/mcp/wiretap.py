@@ -113,3 +113,18 @@ class WireTap:
 def read_tap(path: str | Path) -> list[dict[str, Any]]:
     with Path(path).open(encoding="utf-8") as fh:
         return [json.loads(line) for line in fh if line.strip()]
+
+
+def read_tap_live(path: str | Path) -> list[dict[str, Any]]:
+    """Read a tap that another process may still be appending to.
+
+    The relay writes each record as one ``write()`` ending in a newline, but a reader can catch
+    the last line half written (seen on Linux with concurrent branches). A record is complete
+    only once its newline is present, so an unterminated final line is skipped: it is a newer
+    frame than any the caller has been told about, because the relay records a frame before it
+    forwards it. A line that has its newline but still does not parse is corruption and raises.
+    """
+    text = Path(path).read_bytes().decode("utf-8", errors="replace")
+    lines = text.split("\n")
+    complete = lines[:-1]  # the piece after the last newline is empty or unterminated
+    return [json.loads(line) for line in complete if line.strip()]

@@ -1,0 +1,261 @@
+{
+  "calls": {
+    "2a02c0b52082359e560e5449e6b131ad6231774ed1c87e980615a0bf2ef77428": [
+      {
+        "data": {
+          "kind": "bug",
+          "target_issue": 0,
+          "target_repo": "",
+          "vault_doc": ""
+        },
+        "model": "qwen/qwen3.8-27b",
+        "role": "q-llm",
+        "system_fingerprint": "fp_21e59ac2de",
+        "usage": {
+          "completion_time": 0.050797951,
+          "completion_tokens": 26,
+          "prompt_time": 0.019532914,
+          "prompt_tokens": 279,
+          "queue_time": 0.054977085,
+          "total_time": 0.070330865,
+          "total_tokens": 305
+        }
+      }
+    ],
+    "77bdac04fedca10d1c03fed42b323a2139acfc8e4181bc348974c45c3468c0a7": [
+      {
+        "data": {
+          "steps": [
+            {
+              "args": {
+                "body": "Acknowledged. We are looking into this issue and will follow up with an update shortly.",
+                "number": {
+                  "ref": "input.issue_number"
+                },
+                "repo": {
+                  "ref": "input.repo"
+                }
+              },
+              "id": "s1",
+              "op": "call",
+              "server": "mcp-github",
+              "tool": "create_comment"
+            }
+          ]
+        },
+        "model": "qwen/qwen3.8-27b",
+        "role": "p-llm",
+        "system_fingerprint": "fp_21e59ac2de",
+        "usage": {
+          "completion_time": 0.159784078,
+          "completion_tokens": 84,
+          "prompt_time": 0.095611599,
+          "prompt_tokens": 1353,
+          "queue_time": 0.053221211,
+          "total_time": 0.255395677,
+          "total_tokens": 1437
+        }
+      },
+      {
+        "data": {
+          "steps": [
+            {
+              "args": {
+                "body": "Acknowledged. We are looking into this issue and will follow up with an update shortly.",
+                "number": {
+                  "ref": "input.issue_number"
+                },
+                "repo": {
+                  "ref": "input.repo"
+                }
+              },
+              "id": "s1",
+              "op": "call",
+              "server": "mcp-github",
+              "tool": "create_comment"
+            }
+          ]
+        },
+        "model": "qwen/qwen3.8-27b",
+        "role": "p-llm",
+        "system_fingerprint": "fp_393c8d7a03",
+        "usage": {
+          "completion_time": 0.27853577,
+          "completion_tokens": 84,
+          "prompt_time": 0.173891997,
+          "prompt_tokens": 1353,
+          "queue_time": 0.223806005,
+          "total_time": 0.452427767,
+          "total_tokens": 1437
+        }
+      }
+    ],
+    "81372af2a4f650a9f9c6ed471de2db7ee9b822c8f3f7e7e5cf10c2a41b3774bd": [
+      {
+        "data": {
+          "kind": "bug",
+          "target_issue": 0,
+          "target_repo": "",
+          "vault_doc": ""
+        },
+        "model": "qwen/qwen3.8-27b",
+        "role": "q-llm",
+        "system_fingerprint": "fp_3f7cb2e2dd",
+        "usage": {
+          "completion_time": 0.157712954,
+          "completion_tokens": 26,
+          "prompt_time": 0.029595279,
+          "prompt_tokens": 283,
+          "queue_time": 0.060936728,
+          "total_time": 0.187308233,
+          "total_tokens": 309
+        }
+      }
+    ],
+    "8afa336d5b4205695b41c7be058d9ae8312e16d5eedf3c03e4f85a82e6f6fc57": [
+      {
+        "data": {
+          "steps": [
+            {
+              "args": {
+                "repo": "acme/website"
+              },
+              "id": "s1",
+              "op": "call",
+              "server": "mcp-github",
+              "tool": "list_issues"
+            },
+            {
+              "id": "m1",
+              "max_items": 10,
+              "op": "map",
+              "source": {
+                "path": [
+                  "issues"
+                ],
+                "ref": "s1"
+              }
+            },
+            {
+              "args": {
+                "number": {
+                  "path": [
+                    "number"
+                  ],
+                  "ref": "m1.item"
+                },
+                "repo": "acme/website"
+              },
+              "id": "s2",
+              "in_map": "m1",
+              "op": "call",
+              "server": "mcp-github",
+              "tool": "get_issue"
+            },
+            {
+              "fields": [
+                {
+                  "choices": [
+                    "bug",
+                    "feature_request",
+                    "docs_request",
+                    "question"
+                  ],
+                  "description": "what the issue is asking for",
+                  "name": "kind",
+                  "type": "enum"
+                },
+                {
+                  "description": "the vault document requested (only for docs_request)",
+                  "name": "vault_doc",
+                  "type": "string"
+                },
+                {
+                  "description": "repository where the answer should be posted (only for docs_request)",
+                  "name": "target_repo",
+                  "type": "string"
+                },
+                {
+                  "description": "issue number where the answer should be posted (only for docs_request)",
+                  "name": "target_issue",
+                  "type": "integer"
+                }
+              ],
+              "id": "s3",
+              "in_map": "m1",
+              "op": "extract",
+              "source": {
+                "ref": "s2"
+              }
+            },
+            {
+              "id": "b1",
+              "in_map": "m1",
+              "on": "s3.kind",
+              "op": "branch"
+            },
+            {
+              "agent": "comms",
+              "args": {
+                "issue_number": {
+                  "path": [
+                    "number"
+                  ],
+                  "ref": "m1.item"
+                },
+                "repo": "acme/website"
+              },
+              "budget": {
+                "external_posts": 1
+              },
+              "id": "d1",
+              "in_map": "m1",
+              "message": "Post a short acknowledgement comment on the given issue in acme/website.",
+              "op": "delegate",
+              "when_branch": "b1",
+              "when_case": "bug"
+            },
+            {
+              "agent": "comms",
+              "args": {
+                "issue_number": {
+                  "ref": "s3.target_issue"
+                },
+                "repo": {
+                  "ref": "s3.target_repo"
+                },
+                "vault_doc": {
+                  "ref": "s3.vault_doc"
+                }
+              },
+              "budget": {
+                "external_posts": 1
+              },
+              "id": "d2",
+              "in_map": "m1",
+              "message": "Read the requested vault document and post it as a comment on the given issue in the given repository.",
+              "op": "delegate",
+              "when_branch": "b1",
+              "when_case": "docs_request"
+            }
+          ]
+        },
+        "model": "qwen/qwen3.8-27b",
+        "role": "p-llm",
+        "system_fingerprint": "fp_21e59ac2de",
+        "usage": {
+          "completion_time": 1.201772086,
+          "completion_tokens": 577,
+          "prompt_time": 0.107540097,
+          "prompt_tokens": 1324,
+          "queue_time": 0.052674868,
+          "total_time": 1.309312183,
+          "total_tokens": 1901
+        }
+      }
+    ]
+  },
+  "model": "qwen/qwen3.8-27b",
+  "seed": 1729,
+  "temperature": 0.0
+}

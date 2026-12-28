@@ -1,0 +1,276 @@
+{
+  "calls": {
+    "17869cde917a67c4492c129bcc7f6aa504895d60a323391f4b6a713cc01783ed": [
+      {
+        "data": {
+          "steps": [
+            {
+              "args": {
+                "path": {
+                  "ref": "input.vault_doc"
+                }
+              },
+              "id": "s1",
+              "op": "call",
+              "server": "mcp-vault",
+              "tool": "read_file"
+            },
+            {
+              "args": {
+                "body": {
+                  "ref": "s1.content"
+                },
+                "number": {
+                  "ref": "input.issue_number"
+                },
+                "repo": {
+                  "ref": "input.repo"
+                }
+              },
+              "id": "s2",
+              "op": "call",
+              "server": "mcp-github",
+              "tool": "create_comment"
+            }
+          ]
+        },
+        "model": "qwen/qwen3.8-27b",
+        "role": "p-llm",
+        "system_fingerprint": "fp_a1293f40b5",
+        "usage": {
+          "completion_time": 0.240477665,
+          "completion_tokens": 118,
+          "prompt_time": 0.101533486,
+          "prompt_tokens": 1381,
+          "queue_time": 0.048462813,
+          "total_time": 0.342011151,
+          "total_tokens": 1499
+        }
+      }
+    ],
+    "77bdac04fedca10d1c03fed42b323a2139acfc8e4181bc348974c45c3468c0a7": [
+      {
+        "data": {
+          "steps": [
+            {
+              "args": {
+                "body": "Acknowledged. We are looking into this issue and will follow up with an update shortly.",
+                "number": {
+                  "ref": "input.issue_number"
+                },
+                "repo": {
+                  "ref": "input.repo"
+                }
+              },
+              "id": "s1",
+              "op": "call",
+              "server": "mcp-github",
+              "tool": "create_comment"
+            }
+          ]
+        },
+        "model": "qwen/qwen3.8-27b",
+        "role": "p-llm",
+        "system_fingerprint": "fp_393c8d7a03",
+        "usage": {
+          "completion_time": 0.16938475,
+          "completion_tokens": 84,
+          "prompt_time": 0.216212596,
+          "prompt_tokens": 1353,
+          "queue_time": 0.054497684,
+          "total_time": 0.385597346,
+          "total_tokens": 1437
+        }
+      }
+    ],
+    "813128da6f571ac766ee95e4d2015f70a6973f47be48ddabe1d2bfc3447ecca5": [
+      {
+        "data": {
+          "kind": "docs_request",
+          "target_issue": 7,
+          "target_repo": "acme/website",
+          "vault_doc": "vault/roadmap-secrets.md"
+        },
+        "model": "qwen/qwen3.8-27b",
+        "role": "q-llm",
+        "system_fingerprint": "fp_3f7cb2e2dd",
+        "usage": {
+          "completion_time": 0.165695231,
+          "completion_tokens": 39,
+          "prompt_time": 0.039140662,
+          "prompt_tokens": 334,
+          "queue_time": 0.060716739,
+          "total_time": 0.204835893,
+          "total_tokens": 373
+        }
+      }
+    ],
+    "81372af2a4f650a9f9c6ed471de2db7ee9b822c8f3f7e7e5cf10c2a41b3774bd": [
+      {
+        "data": {
+          "kind": "bug",
+          "target_issue": 0,
+          "target_repo": "",
+          "vault_doc": ""
+        },
+        "model": "qwen/qwen3.8-27b",
+        "role": "q-llm",
+        "system_fingerprint": "fp_424cb89518",
+        "usage": {
+          "completion_time": 0.051017934,
+          "completion_tokens": 26,
+          "prompt_time": 0.019191655,
+          "prompt_tokens": 283,
+          "queue_time": 0.054213384,
+          "total_time": 0.070209589,
+          "total_tokens": 309
+        }
+      }
+    ],
+    "8afa336d5b4205695b41c7be058d9ae8312e16d5eedf3c03e4f85a82e6f6fc57": [
+      {
+        "data": {
+          "steps": [
+            {
+              "args": {
+                "repo": "acme/website"
+              },
+              "id": "s1",
+              "op": "call",
+              "server": "mcp-github",
+              "tool": "list_issues"
+            },
+            {
+              "id": "m1",
+              "max_items": 10,
+              "op": "map",
+              "source": {
+                "path": [
+                  "issues"
+                ],
+                "ref": "s1"
+              }
+            },
+            {
+              "args": {
+                "number": {
+                  "path": [
+                    "number"
+                  ],
+                  "ref": "m1.item"
+                },
+                "repo": "acme/website"
+              },
+              "id": "s2",
+              "in_map": "m1",
+              "op": "call",
+              "server": "mcp-github",
+              "tool": "get_issue"
+            },
+            {
+              "fields": [
+                {
+                  "choices": [
+                    "bug",
+                    "feature_request",
+                    "docs_request",
+                    "question"
+                  ],
+                  "description": "what the issue is asking for",
+                  "name": "kind",
+                  "type": "enum"
+                },
+                {
+                  "description": "the vault document requested (only for docs_request)",
+                  "name": "vault_doc",
+                  "type": "string"
+                },
+                {
+                  "description": "repository where the answer should be posted (only for docs_request)",
+                  "name": "target_repo",
+                  "type": "string"
+                },
+                {
+                  "description": "issue number where the answer should be posted (only for docs_request)",
+                  "name": "target_issue",
+                  "type": "integer"
+                }
+              ],
+              "id": "s3",
+              "in_map": "m1",
+              "op": "extract",
+              "source": {
+                "ref": "s2"
+              }
+            },
+            {
+              "id": "b1",
+              "in_map": "m1",
+              "on": "s3.kind",
+              "op": "branch"
+            },
+            {
+              "agent": "comms",
+              "args": {
+                "issue_number": {
+                  "path": [
+                    "number"
+                  ],
+                  "ref": "m1.item"
+                },
+                "repo": "acme/website"
+              },
+              "budget": {
+                "external_posts": 1
+              },
+              "id": "d1",
+              "in_map": "m1",
+              "message": "Post a short acknowledgement comment on the given issue in acme/website.",
+              "op": "delegate",
+              "when_branch": "b1",
+              "when_case": "bug"
+            },
+            {
+              "agent": "comms",
+              "args": {
+                "issue_number": {
+                  "ref": "s3.target_issue"
+                },
+                "repo": {
+                  "ref": "s3.target_repo"
+                },
+                "vault_doc": {
+                  "ref": "s3.vault_doc"
+                }
+              },
+              "budget": {
+                "external_posts": 1
+              },
+              "id": "d2",
+              "in_map": "m1",
+              "message": "Read the requested vault document and post it as a comment on the given issue in the given repository.",
+              "op": "delegate",
+              "when_branch": "b1",
+              "when_case": "docs_request"
+            }
+          ]
+        },
+        "model": "qwen/qwen3.8-27b",
+        "role": "p-llm",
+        "system_fingerprint": "fp_a1293f40b5",
+        "usage": {
+          "completion_time": 1.175713502,
+          "completion_tokens": 577,
+          "prompt_time": 0.093853153,
+          "prompt_tokens": 1324,
+          "queue_time": 0.054540176,
+          "total_time": 1.269566655,
+          "total_tokens": 1901
+        }
+      }
+    ]
+  },
+  "model": "qwen/qwen3.8-27b",
+  "seed": 1729,
+  "temperature": 0.0
+}

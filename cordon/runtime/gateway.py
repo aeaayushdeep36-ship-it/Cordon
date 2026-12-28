@@ -29,6 +29,7 @@ from cordon.core.labels import TypedValue
 from cordon.core.canonical import compute_action_hash
 from cordon.core.ledger import ApprovalError, BudgetExceeded, EffectLedger, LedgerError, NoBudget
 from cordon.core.unicode_safety import escape_for_display
+from cordon.mcp.wiretap import read_tap_live
 from cordon.policy.monitor import ReferenceMonitor, Verdict, raw
 from cordon.policy.sinks import spec_for
 from cordon.runtime.events import EventLog
@@ -168,8 +169,8 @@ class ToolGateway:
         if not tap.exists():
             return None
         report = None
-        for line in tap.read_text(encoding="utf-8").splitlines():
-            extra = json.loads(line).get("extra") or {}
+        for record in read_tap_live(tap):  # the relay may be mid-write on the last line
+            extra = record.get("extra") or {}
             if "manifest" in extra:
                 report = extra["manifest"]
         return report

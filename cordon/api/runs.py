@@ -36,6 +36,67 @@ from cordon.sandbox import data_dir
 MAX_ACTIVE_RUNS = 1
 RUN_RETENTION_SECONDS = 3600
 TERMINAL = "task_finished"
+ABANDON_SECONDS = 20
+# Live runs share the deployment's free Groq quota (about 100 requests a day, 5-10 per run),
+# so the backend caps them per UTC day. Override with CORDON_LIVE_MAX_PER_DAY.
+DEFAULT_LIVE_RUNS_PER_DAY = 8
+RATE_LIMIT_MARKERS = ("GroqRateLimited", "DailyQuotaExhausted", "429")
+
+
+def _live_runs_per_day() -> int:
+    try:
+        return max(0, int(os.environ.get("CORDON_LIVE_MAX_PER_DAY", DEFAULT_LIVE_RUNS_PER_DAY)))
+    except ValueError:
+        return DEFAULT_LIVE_RUNS_PER_DAY
+
+
+class _LiveDay:
+    """Live runs started today (UTC). In memory: a restart resets it, and Groq's own 429 still applies."""
+
+    def __init__(self) -> None:
+        self.day, self.count = "", 0
+
+    def _roll(self) -> None:
+        today = time.strftime("%Y-%m-%d", time.gmtime())
+        if today != self.day:
+            self.day, self.count = today, 0
+
+    def left(self) -> int:
+        self._roll()
+        return max(0, _live_runs_per_day() - self.count)
+
+    def take(self) -> bool:
+        if self.left() == 0:
+            return False
+        self.count += 1
+        return True
+
+
+live_day = _LiveDay()
+
+
+def _rate_limited(out_dir: Path, events: list[dict[str, Any]]) -> bool:
+    """True if Groq refused a request for quota during the run (the run then fails closed)."""
+    log = out_dir / "llm_calls.jsonl"
+    if log.exists():
+        for line in log.read_text(encoding="utf-8").splitlines():
+            if '"status": 429' in line:
+                return True
+    reasons = " ".join(str(e.get("reason") or e.get("error") or "") for e in events)
+    return any(m in reasons for m in RATE_LIMIT_MARKERS[:2])
+
+
+class _RunEventLog(EventLog):
+    """Marks the terminal event of a live run that hit Groq's quota, so the browser can fall back."""
+
+    def __init__(self, path: Path, live: bool) -> None:
+        super().__init__(path)
+        self._live = live
+
+    def emit(self, type_: str, **fields: Any) -> dict[str, Any]:
+        if type_ == TERMINAL and self._live and self.path is not None:
+            fields["rate_limited"] = _rate_limited(self.path.parent, self.events)
+        return super().emit(type_, **fields)
 
 router = APIRouter(prefix="/api")
 
@@ -63,6 +124,7 @@ class Run:
     error: str | None = None
     context: dict[str, Any] = field(default_factory=dict)
     task: asyncio.Task | None = None
+    watchers: int = 0  # open SSE streams
 
 
 class RunManager:
@@ -84,7 +146,7 @@ class RunManager:
             raise HTTPException(429, "another run is in progress; try again shortly or use the recorded replay")
         run_id = f"r_{uuid.uuid4().hex[:12]}"
         out_dir = data_dir() / "runs" / run_id
-        run = Run(run_id, req, EventLog(out_dir / "events.jsonl"))
+        run = Run(run_id, req, _RunEventLog(out_dir / "events.jsonl", live=req.llm == "live"))
         self.runs[run_id] = run
 
         async def execute() -> None:
@@ -92,11 +154,17 @@ class RunManager:
                 result = await run_case(req.case, req.lane, req.llm, out_dir=out_dir, events=run.events,
                                         context=run.context, gate_mode="deny" if req.gate == "deny" else "human")
                 run.result, run.status = result.to_json(), "finished"
+            except asyncio.CancelledError:
+                # Abandoned (no viewer for ABANDON_SECONDS): free the slot. Pending effects stay
+                # RESERVED with a lease in the run's own ledger, which is discarded with the run.
+                run.status, run.error = "cancelled", "cancelled: nobody was watching this run"
+                run.events.emit(TERMINAL, error=run.error)
             except Exception as exc:  # noqa: BLE001 - reported to the client, never re-raised
                 run.status, run.error = "failed", f"{type(exc).__name__}: {exc}"
                 run.events.emit(TERMINAL, error=run.error)
 
         run.task = asyncio.get_running_loop().create_task(execute())
+        asyncio.get_running_loop().create_task(_cancel_if_abandoned(run))  # nobody ever connects
         return run
 
     def get(self, run_id: str) -> Run:
@@ -117,6 +185,7 @@ def _live_allowed() -> bool:
 async def list_cases() -> dict[str, Any]:
     return {
         "live_enabled": _live_allowed(),
+        "live_runs_left_today": live_day.left() if _live_allowed() else 0,
         "cases": [
             {"id": c.id, "kind": c.kind, "title": c.title, "models": c.models, "team": c.team,
              "baseline_live": c.baseline_live,
@@ -133,6 +202,9 @@ async def start_run(req: RunRequest) -> dict[str, Any]:
     if req.llm == "live":
         if not _live_allowed():
             raise HTTPException(403, "live runs are not enabled on this deployment; use replay")
+        # Only count runs that will actually start (start() refuses with 429 while one is running).
+        if manager.active() < MAX_ACTIVE_RUNS and not live_day.take():
+            raise HTTPException(429, "today's live runs on the free Groq quota are used up; showing the recording")
     elif not fixtures_path(req.case, req.lane).exists():
         raise HTTPException(409, f"no recorded run of {req.case} on {req.lane} yet")
     run = manager.start(req)
@@ -150,10 +222,38 @@ async def get_run(run_id: str) -> dict[str, Any]:
     }
 
 
+async def _cancel_if_abandoned(run: Run) -> None:
+    """A run nobody watches (tab closed) would hold the single run slot until its gate expires."""
+    await asyncio.sleep(ABANDON_SECONDS)  # long enough for EventSource to reconnect with Last-Event-ID
+    if run.watchers == 0 and run.status == "running" and run.task is not None:
+        run.task.cancel()
+
+
 async def _event_stream(run: Run, last_seq: int, request: Request) -> AsyncIterator[dict[str, Any]]:
+    run.watchers += 1
+    try:
+        async for item in _stream(run, last_seq, request):
+            yield item
+    finally:
+        run.watchers -= 1
+        if run.watchers == 0 and run.status == "running":
+            asyncio.get_running_loop().create_task(_cancel_if_abandoned(run))
+
+
+async def _stream(run: Run, last_seq: int, request: Request) -> AsyncIterator[dict[str, Any]]:
     queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
     loop = asyncio.get_running_loop()
-    run.events.subscribe(lambda e: loop.call_soon_threadsafe(queue.put_nowait, e))
+    live = {"on": True}  # EventLog has no unsubscribe; a closed stream's listener becomes a no-op
+    run.events.subscribe(lambda e: live["on"] and loop.call_soon_threadsafe(queue.put_nowait, e))
+    try:
+        async for item in _drain(run, last_seq, request, queue):
+            yield item
+    finally:
+        live["on"] = False
+
+
+async def _drain(run: Run, last_seq: int, request: Request,
+                 queue: asyncio.Queue[dict[str, Any]]) -> AsyncIterator[dict[str, Any]]:
     sent = last_seq
     for event in list(run.events.events):  # catch up first
         if event["seq"] > sent:

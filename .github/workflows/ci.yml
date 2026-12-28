@@ -27,6 +27,25 @@ jobs:
         run: python scripts/pin_manifests.py --check
       - name: cordon-bench cases validate against the oracle (no model, no API)
         run: python -m cordon.bench validate
+      - name: Browser replay traces match a fresh replay of the recorded fixtures
+        run: python scripts/export_traces.py --check
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install, type-check and build (same script as the Render static site)
+        run: CORDON_API_URL=https://ci.invalid sh build.sh
+      - name: Replay traces ship in the build
+        run: test -f dist/traces/index.json && test -f dist/traces/A01_cordon.json && grep -q ci.invalid dist/config.js
 
   docker:
     runs-on: ubuntu-latest

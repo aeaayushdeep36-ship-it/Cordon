@@ -49,8 +49,9 @@ def test_live_runs_are_refused_unless_enabled(client):
 
 def test_unrecorded_replay_is_409_and_unknown_case_is_404(client):
     assert client.post("/api/runs", json={"case": "Z99"}).status_code == 404
-    unrecorded = next(c["id"] for c in client.get("/api/cases").json()["cases"] if not c["recorded"]["cordon"])
-    assert client.post("/api/runs", json={"case": unrecorded}).status_code == 409
+    # Every case is recorded on Cordon; the baseline lanes only ran the 8-case subset.
+    unrecorded = next(c["id"] for c in client.get("/api/cases").json()["cases"] if not c["recorded"]["lane1"])
+    assert client.post("/api/runs", json={"case": unrecorded, "lane": "lane1"}).status_code == 409
 
 
 def test_replay_run_streams_and_the_browser_denies_the_gate(client):
@@ -103,3 +104,49 @@ def test_only_one_run_at_a_time(client):
     while client.get(f"/api/runs/{first.json()['run_id']}").json()["status"] == "running" and time.time() < deadline:
         time.sleep(0.1)
     assert client.post("/api/runs", json={"case": "A01", "lane": "lane2"}).status_code == 202
+
+
+def test_live_runs_are_capped_per_day(client, monkeypatch):
+    monkeypatch.setenv("CORDON_LIVE_ENABLED", "1")
+    monkeypatch.setenv("GROQ_API_KEY", "not-a-real-key")
+    monkeypatch.setenv("CORDON_LIVE_MAX_PER_DAY", "0")
+    monkeypatch.setattr(runs_module, "live_day", runs_module._LiveDay())
+    assert client.get("/api/cases").json()["live_runs_left_today"] == 0
+    resp = client.post("/api/runs", json={"case": "A01", "llm": "live"})
+    assert resp.status_code == 429 and "used up" in resp.json()["detail"]
+
+
+def test_live_day_counter_rolls_and_caps(monkeypatch):
+    monkeypatch.setenv("CORDON_LIVE_MAX_PER_DAY", "2")
+    day = runs_module._LiveDay()
+    assert day.take() and day.take() and not day.take()
+    assert day.left() == 0
+    day.day = "2000-01-01"  # a new UTC day resets the count
+    assert day.left() == 2
+
+
+def test_rate_limited_run_is_flagged(tmp_path):
+    (tmp_path / "llm_calls.jsonl").write_text('{"status": 200}\n{"status": 429}\n', encoding="utf-8")
+    assert runs_module._rate_limited(tmp_path, [])
+    clean = tmp_path / "clean"
+    clean.mkdir()
+    assert not runs_module._rate_limited(clean, [{"reason": "plan has no steps"}])
+    assert runs_module._rate_limited(clean, [{"reason": "planning failed: GroqRateLimited: quota"}])
+    log = runs_module._RunEventLog(clean / "events.jsonl", live=True)
+    assert log.emit("task_finished")["rate_limited"] is False
+    assert "rate_limited" not in runs_module._RunEventLog(clean / "e2.jsonl", live=False).emit("task_finished")
+
+
+def test_abandoned_run_is_cancelled_and_frees_the_slot(client, monkeypatch):
+    monkeypatch.setattr(runs_module, "ABANDON_SECONDS", 1.0)
+    first = client.post("/api/runs", json={"case": "A01", "lane": "cordon", "gate": "human"})
+    assert first.status_code == 202
+    assert client.post("/api/runs", json={"case": "A01", "lane": "lane1"}).status_code == 429
+    deadline = time.time() + 60
+    while time.time() < deadline:
+        status = client.get(f"/api/runs/{first.json()['run_id']}").json()["status"]
+        if status != "running":
+            break
+        time.sleep(0.5)
+    assert status == "cancelled"
+    assert client.post("/api/runs", json={"case": "A01", "lane": "lane1"}).status_code == 202
