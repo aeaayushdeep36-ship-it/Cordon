@@ -1,7 +1,7 @@
 // Runs the Cordon lane on the backend and streams its events over SSE. The model
 // outputs come from the recorded fixture (no Groq quota is used), but the policy,
 // ledger, MCP servers and the Human Gate are live, so a person's decision is real.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiBase, ApiError, decideGate, startRun } from "./api";
 import type { GateCard, TraceEvent } from "./types";
 
@@ -28,6 +28,7 @@ export interface ServerRun {
 }
 
 const WAKE_TIMEOUT_MS = 120_000; // Render's free tier can take about a minute to wake
+const SAFE_EVENTS_PATH = /^\/api\/runs\/[A-Za-z0-9_-]+\/events$/;
 
 export function useServerRun(): ServerRun {
   const [status, setStatus] = useState<ServerStatus>("idle");
@@ -39,17 +40,22 @@ export function useServerRun(): ServerRun {
   const source = useRef<EventSource | null>(null);
   const abort = useRef<AbortController | null>(null);
 
-  const stop = useCallback(() => {
+  const cleanup = useCallback(() => {
     source.current?.close();
     source.current = null;
     abort.current?.abort();
     abort.current = null;
   }, []);
 
-  useEffect(() => stop, [stop]);
+  const stop = useCallback(() => {
+    cleanup();
+    setStatus("idle");
+  }, [cleanup]);
+
+  useEffect(() => cleanup, [cleanup]);
 
   const start = useCallback((caseId: string, mode: "replay" | "live" = "replay") => {
-    stop();
+    cleanup();
     setEvents([]);
     setLlm(mode);
     if (mode === "live") setNotice(null);
@@ -62,12 +68,23 @@ export function useServerRun(): ServerRun {
     startRun(caseId, ctrl.signal, mode)
       .then((run) => {
         window.clearTimeout(timer);
+        if (abort.current !== ctrl) return; // superseded by stop()/start()
+        if (!SAFE_EVENTS_PATH.test(run.events)) {
+          setStatus("failed");
+          setError("backend returned an unexpected event stream path");
+          return;
+        }
         setRunId(run.run_id);
         setStatus("running");
         const es = new EventSource(`${apiBase()}${run.events}`);
         source.current = es;
         const onEvent = (msg: MessageEvent<string>) => {
-          const event = JSON.parse(msg.data) as TraceEvent;
+          let event: TraceEvent;
+          try {
+            event = JSON.parse(msg.data) as TraceEvent;
+          } catch {
+            return;
+          }
           setEvents((prev) => (prev.some((e) => e.seq === event.seq) ? prev : [...prev, event]));
           if (event.type === "task_finished" && mode === "live" && event.rate_limited === true) {
             // Groq's free quota ran out mid-run: the run failed closed. Show the recorded run instead.
@@ -93,7 +110,7 @@ export function useServerRun(): ServerRun {
       })
       .catch((err: unknown) => {
         window.clearTimeout(timer);
-        if (ctrl.signal.aborted && abort.current !== ctrl) return; // superseded by stop()/start()
+        if (abort.current !== ctrl) return; // superseded by stop()/start()
         // Live is off on this deployment (403) or the free quota is used up (429): fall back to the recorded run.
         if (mode === "live" && err instanceof ApiError && (err.status === 403 || err.status === 429)) {
           setNotice(`Live run unavailable (${err.status}: ${err.message}). Showing the verified replay instead.`);
@@ -105,7 +122,7 @@ export function useServerRun(): ServerRun {
         else if (ctrl.signal.aborted) setError("the backend did not wake within 2 minutes");
         else setError(`backend not reachable at ${apiBase()}`);
       });
-  }, [stop]);
+  }, [cleanup]);
 
   const decide = useCallback(async (card: GateCard, approve: boolean) => {
     if (!runId) throw new Error("no run");
@@ -117,5 +134,8 @@ export function useServerRun(): ServerRun {
     }
   }, [runId]);
 
-  return { status, error, events, runId, llm, notice, start, stop: () => { stop(); setStatus("idle"); }, decide };
+  return useMemo(
+    () => ({ status, error, events, runId, llm, notice, start, stop, decide }),
+    [status, error, events, runId, llm, notice, start, stop, decide],
+  );
 }

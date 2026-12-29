@@ -11,7 +11,7 @@ const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 export function apiBase(): string {
   const override = new URLSearchParams(location.search).get("api");
   if (override && LOCAL.test(override)) return override;
-  return window.CORDON_API_URL || "http://localhost:8080";
+  return (window.CORDON_API_URL || "http://localhost:8080").replace(/\/+$/, "");
 }
 
 const traceUrl = (name: string) => `${import.meta.env.BASE_URL}traces/${name}`;
@@ -47,9 +47,12 @@ export function startRun(caseId: string, signal: AbortSignal, llm: "replay" | "l
 }
 
 export function decideGate(runId: string, gateId: string, actionHash: string, approve: boolean) {
-  return getJson<{ gate_id: string; decision: string }>(`${apiBase()}/api/runs/${runId}/gates/${gateId}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action_hash: actionHash, approve }),
-  });
+  return getJson<{ gate_id: string; decision: string }>(
+    `${apiBase()}/api/runs/${encodeURIComponent(runId)}/gates/${encodeURIComponent(gateId)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action_hash: actionHash, approve }),
+    },
+  );
 }

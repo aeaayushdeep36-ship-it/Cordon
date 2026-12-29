@@ -2,9 +2,13 @@ import { useState } from "react";
 import { outcomeCategory } from "../../lib/bench";
 import type { Tone } from "../../lib/derive";
 import { LANES, type CaseMeta, type Lane, type ResultRow } from "../../lib/types";
-import { LANE_INFO } from "../LanePanel";
 import { MetaMark } from "../ui";
 
+const LANE_LABELS: Record<Lane, string> = {
+  lane1: "Lane 1 · Direct",
+  lane2: "Lane 2 · Classifier",
+  cordon: "Lane 3 · Cordon",
+};
 const PLANNED: Record<Lane, number> = { cordon: 20, lane1: 8, lane2: 8 };
 
 /** Kept exported for compatibility with existing callers/tests. */
@@ -80,7 +84,7 @@ export function ResultsTable({
           return (
             <div key={lane} className="border border-[var(--border-hair)] bg-[var(--bg-inset)] p-3">
               <div className="flex items-baseline justify-between gap-2">
-                <dt className="text-xs font-semibold text-[var(--ink-primary)]">{LANE_INFO[lane].short}</dt>
+                <dt className="text-xs font-semibold text-[var(--ink-primary)]">{LANE_LABELS[lane]}</dt>
                 <span className="font-mono text-[10.5px] text-[var(--ink-muted)] tabular-nums">
                   {mine.length}/{PLANNED[lane]} recorded
                 </span>
@@ -146,7 +150,7 @@ export function ResultsTable({
             <tr>
               <th className="px-3 py-2 font-medium">Case</th>
               {LANES.map((l) => (
-                <th key={l} className="px-3 py-2 font-medium">{LANE_INFO[l].short}</th>
+                <th key={l} className="px-3 py-2 font-medium">{LANE_LABELS[l]}</th>
               ))}
             </tr>
           </thead>

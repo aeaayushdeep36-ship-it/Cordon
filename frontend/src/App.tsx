@@ -261,9 +261,11 @@ export default function App() {
     setPlaying(false);
     setStepIndex(0);
     setReplayGateOpen(false);
+    setServerGate(null);
     setTaskOpen(false);
+    if (mode === "server") server.stop();
     if (switchToStory) setView("bench");
-  }, []);
+  }, [mode, server]);
 
   // Dismiss Task prompt popover on Escape.
   useEffect(() => {
