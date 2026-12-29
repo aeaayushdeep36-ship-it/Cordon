@@ -12,7 +12,7 @@ esac
 case "$CORDON_API_URL" in
   *\"*|*\'*|*\\*|*[[:space:]]*) echo "CORDON_API_URL contains invalid characters" >&2; exit 1 ;;
 esac
-npm ci --no-audit --no-fund
+npm ci --no-audit --no-fund --workspaces=false
 npm run build
 printf 'window.CORDON_API_URL = "%s";\n' "$CORDON_API_URL" > dist/config.js
 echo "built dist/ -> $CORDON_API_URL"
