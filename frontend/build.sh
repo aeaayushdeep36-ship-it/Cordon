@@ -1,17 +1,15 @@
 #!/bin/sh
-set -e
-
-# Install dependencies
-npm ci
-
-# Build the React app
+# Static-site build: install pinned dependencies, type-check and bundle the app
+# into dist/, then write the backend URL for this deployment. Render runs this
+# from frontend/ with CORDON_API_URL set on the site. Replay traces ship inside
+# dist/traces/ (copied from public/), so the default view never needs the backend.
+set -eu
+: "${CORDON_API_URL:=https://cordon-backend-u5l4.onrender.com}"
+case "$CORDON_API_URL" in
+  https://*) ;;
+  *) echo "CORDON_API_URL must start with https://" >&2; exit 1 ;;
+esac
+npm ci --no-audit --no-fund
 npm run build
-
-# Write the backend URL to config.js (Render provides RENDER_GIT_COMMIT but no env var for sibling services)
-# The backend is at a fixed URL: https://cordon-backend-u5l4.onrender.com
-cat > dist/config.js <<'EOF'
-// Written by build.sh on deployment
-window.CORDON_API_URL = "https://cordon-backend-u5l4.onrender.com";
-EOF
-
-echo "Frontend built successfully. Backend URL: https://cordon-backend-u5l4.onrender.com"
+printf 'window.CORDON_API_URL = "%s";\n' "$CORDON_API_URL" > dist/config.js
+echo "built dist/ -> $CORDON_API_URL"
