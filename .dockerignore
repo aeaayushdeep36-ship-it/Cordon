@@ -5,7 +5,10 @@ venv
 **/__pycache__
 .pytest_cache
 .cordon_data
-artifacts
+artifacts/*
+!artifacts/bench/
+artifacts/bench/*
+!artifacts/bench/fixtures/
 tests
 frontend
 *.db

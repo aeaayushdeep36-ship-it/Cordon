@@ -10,6 +10,7 @@ WORKDIR /app
 COPY pyproject.toml README.md LICENSE manifest_lock.json ./
 COPY cordon ./cordon
 COPY servers ./servers
+COPY artifacts/bench/fixtures ./artifacts/bench/fixtures
 RUN pip install --no-cache-dir . \
     && useradd --create-home --uid 10001 cordon \
     && mkdir -p /data \
