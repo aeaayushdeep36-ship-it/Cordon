@@ -18,10 +18,11 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Iterable, Literal
+from typing import Any, Literal
 
 from cordon.core.canonical import sha256_hex
 
@@ -189,8 +190,9 @@ class ManifestLock:
             ))
 
         if complete_list:
-            for name in sorted(set(pinned) - seen):
-                statuses.append(ToolStatus(name, "removed", "pinned tool missing from tools/list"))
+            statuses.extend(
+                ToolStatus(name, "removed", "pinned tool missing from tools/list") for name in sorted(set(pinned) - seen)
+            )
 
         states = {s.state for s in statuses}
         if states & {"changed", "removed", "shadowing"}:

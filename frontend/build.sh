@@ -4,7 +4,7 @@
 # from frontend/ with CORDON_API_URL set on the site. Replay traces ship inside
 # dist/traces/ (copied from public/), so the default view never needs the backend.
 set -eu
-: "${CORDON_API_URL:?CORDON_API_URL must be set}"
+: "${CORDON_API_URL:=https://cordon-backend-u5l4.onrender.com}"
 case "$CORDON_API_URL" in
   https://*) ;;
   *) echo "CORDON_API_URL must start with https://" >&2; exit 1 ;;

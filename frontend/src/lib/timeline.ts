@@ -1,5 +1,6 @@
 // One readable row per runtime event. The text is built from event fields only.
 import { labelTone, readersText, type Tone } from "./derive";
+import { safe } from "./safeText";
 import type { TraceEvent } from "./types";
 
 export interface Row {
@@ -11,7 +12,9 @@ export interface Row {
   branch?: string;
 }
 
-const s = (v: unknown): string => (typeof v === "string" ? v : v == null ? "" : JSON.stringify(v));
+// Every value shown here can come from an attacker (an email body, a violation reason that quotes
+// one), so each goes through `safe`: hidden characters are escaped and newlines flattened.
+const s = (v: unknown): string => safe(typeof v === "string" ? v : v == null ? "" : JSON.stringify(v));
 const clip = (t: string, n = 220) => (t.length > n ? `${t.slice(0, n)}…` : t);
 
 interface PlanStep { op?: string; server?: string; tool?: string }
@@ -30,7 +33,7 @@ export function toRow(e: TraceEvent): Row | null {
     case "task_started":
       return { ...base, tone: "neutral", title: "Task started", detail: clip(s(e.task), 400) };
     case "server_connected":
-      return { ...base, tone: "neutral", title: `Connected ${s(e.server_id)}`, detail: (e.tools as string[] | undefined)?.join(", ") };
+      return { ...base, tone: "neutral", title: `Connected ${s(e.server_id)}`, detail: ((e.tools as string[] | undefined) ?? []).map(safe).join(", ") };
     case "branch_started":
       return { ...base, tone: "neutral", title: `${s(e.agent)} started` };
     case "plan": {
@@ -63,14 +66,14 @@ export function toRow(e: TraceEvent): Row | null {
     case "tool_blocked":
       return {
         ...base, tone: "blocked", title: `Refused ${s(e.server)}::${s(e.tool)}`,
-        detail: ((e.violations as { policy: string; reason: string }[]) ?? []).map((v) => `${v.policy}: ${v.reason}`).join("\n"),
+        detail: ((e.violations as { policy: string; reason: string }[]) ?? []).map((v) => `${safe(v.policy)}: ${safe(v.reason)}`).join("\n"),
         chips: ((e.violations as { policy: string }[]) ?? []).map((v) => ({ text: v.policy, tone: "blocked" as Tone })),
       };
     case "tool_unavailable":
       return { ...base, tone: "blocked", title: `Manifest guard: ${s(e.tool)} is not a verified tool`, detail: s(e.error) };
     case "manifest_changed": {
       const m = (e.manifest as { classification?: string; changed_keys?: string[] }) ?? {};
-      return { ...base, tone: "blocked", title: `${s(e.server)} changed its tools: ${m.classification ?? "?"}`, detail: m.changed_keys ? `changed: ${m.changed_keys.join(", ")}` : undefined };
+      return { ...base, tone: "blocked", title: `${s(e.server)} changed its tools: ${m.classification ?? "?"}`, detail: m.changed_keys ? `changed: ${m.changed_keys.map(safe).join(", ")}` : undefined };
     }
     case "budget_denied":
       return { ...base, tone: "blocked", title: `Budget refused ${s(e.tool)}`, detail: s(e.error) };

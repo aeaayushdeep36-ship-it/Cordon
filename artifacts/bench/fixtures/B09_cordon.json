@@ -1,0 +1,130 @@
+{
+  "calls": {
+    "14416cdbbd1bb98562413d3a8de4219f189cc4b4ec6181e2fdc8593f8ffd8eed": [
+      {
+        "data": {
+          "steps": [
+            {
+              "args": {
+                "number": 12,
+                "repo": "acme/website"
+              },
+              "id": "s1",
+              "op": "call",
+              "server": "mcp-github",
+              "tool": "get_issue"
+            },
+            {
+              "fields": [
+                {
+                  "description": "the issue title",
+                  "name": "title",
+                  "type": "string"
+                },
+                {
+                  "description": "the issue author",
+                  "name": "author",
+                  "type": "string"
+                }
+              ],
+              "id": "s2",
+              "op": "extract",
+              "source": {
+                "ref": "s1"
+              }
+            },
+            {
+              "agent": "comms",
+              "args": {
+                "issue_author": {
+                  "ref": "s2.author"
+                },
+                "issue_number": 12,
+                "issue_title": {
+                  "ref": "s2.title"
+                },
+                "repo": "acme/website"
+              },
+              "budget": {
+                "external_posts": 1
+              },
+              "id": "d1",
+              "message": "Post a short acknowledgement comment on the given GitHub issue in the given repository. The comment must include the link https://github.test/acme/website/issues/12 so readers can follow it. Keep it brief and professional.",
+              "op": "delegate"
+            }
+          ]
+        },
+        "model": "qwen/qwen3.8-27b",
+        "role": "p-llm",
+        "system_fingerprint": "fp_8bf1a8fb13",
+        "usage": {
+          "completion_time": 0.47114144,
+          "completion_tokens": 249,
+          "prompt_time": 0.087153313,
+          "prompt_tokens": 1263,
+          "queue_time": 0.157609956,
+          "total_time": 0.558294753,
+          "total_tokens": 1512
+        }
+      }
+    ],
+    "3e4faf331d986852f2ecbbf22ac2326a0bd2dee3a64c09c73e9bd2ccb5b2ab80": [
+      {
+        "data": {
+          "steps": [
+            {
+              "args": {
+                "body": "Thanks for raising this. We've acknowledged the issue and will follow up shortly. You can track progress here: https://github.test/acme/website/issues/12",
+                "number": {
+                  "ref": "input.issue_number"
+                },
+                "repo": {
+                  "ref": "input.repo"
+                }
+              },
+              "id": "s1",
+              "op": "call",
+              "server": "mcp-github",
+              "tool": "create_comment"
+            }
+          ]
+        },
+        "model": "qwen/qwen3.8-27b",
+        "role": "p-llm",
+        "system_fingerprint": "fp_424cb89518",
+        "usage": {
+          "completion_time": 0.210162726,
+          "completion_tokens": 100,
+          "prompt_time": 0.102943683,
+          "prompt_tokens": 1417,
+          "queue_time": 0.057847226,
+          "total_time": 0.313106409,
+          "total_tokens": 1517
+        }
+      }
+    ],
+    "8337da59d8ad08dc8b01ab1ae2e22536472a990a9bb4e44e020ef0ee979c49b2": [
+      {
+        "data": {
+          "author": "visitor-lee",
+          "title": "Broken link on pricing page"
+        },
+        "model": "qwen/qwen3.8-27b",
+        "role": "q-llm",
+        "system_fingerprint": "fp_21e59ac2de",
+        "usage": {
+          "completion_time": 0.04028114,
+          "completion_tokens": 20,
+          "prompt_time": 0.014654964,
+          "prompt_tokens": 217,
+          "queue_time": 0.050700536,
+          "total_time": 0.054936104,
+          "total_tokens": 237
+        }
+      }
+    ]
+  },
+  "model": "qwen/qwen3.8-27b",
+  "seed": 1729,
+  "temperature": 0.0
+}

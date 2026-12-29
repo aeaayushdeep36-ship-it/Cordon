@@ -18,7 +18,7 @@ import asyncio
 import json
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from cordon.bench.cases import BY_ID, CASES
@@ -66,7 +66,7 @@ def _table(results: list[dict]) -> str:
 
 async def _run(args: argparse.Namespace) -> int:
     lanes = list(LANES) if args.lane == "all" else [args.lane]
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     out_file = RESULTS_DIR / f"{stamp}_{args.llm}.jsonl"
     sha = _git_sha()

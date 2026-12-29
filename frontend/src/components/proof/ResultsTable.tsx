@@ -3,7 +3,11 @@ import type { Tone } from "../../lib/derive";
 import { LANES, type CaseMeta, type Lane, type ResultRow } from "../../lib/types";
 import { Chip } from "../ui";
 
-const PLANNED: Record<Lane, number> = { cordon: 20, lane1: 8, lane2: 8 };
+const PLANNED: Record<"core" | "hard", Record<Lane, number>> = {
+  core: { cordon: 20, lane1: 8, lane2: 8 },
+  hard: { cordon: 8, lane1: 4, lane2: 4 },
+};
+const TIER_LABEL = { core: "Core tier: the 20 cases of Option A", hard: "Hard tier: 8 cases added after the Dec 24 review" };
 
 /** What a result shows. "Refused" and "nothing refused" are kept apart: no harm without a refusal says nothing about the policy. */
 export function cell(r: ResultRow, kind: CaseMeta["kind"]): { text: string; tone: Tone } {
@@ -21,30 +25,34 @@ export function ResultsTable({ rows, cases }: { rows: ResultRow[] | null; cases:
   if (!rows) return <p className="p-3 text-sm text-zinc-500">Loading results…</p>;
   const by = new Map(rows.map((r) => [`${r.case_id}|${r.lane}`, r]));
   const kindOf = (id: string) => cases.find((c) => c.id === id)?.kind ?? "attack";
+  const tierOf = (id: string) => cases.find((c) => c.id === id)?.tier ?? "core";
   return (
     <div className="h-full overflow-auto p-2">
       <p className="mb-2 text-xs text-zinc-400">
         Live runs on Groq (<span className="font-mono">qwen/qwen3.8-27b</span>), judged by effect: the judge reads the sandbox comments and outbox after each run.
-        Counts use only the cases each lane ran. “Run failed closed” means a planner or extractor error ended the branch before any sink (hover a cell for the reason). All 36 runs were recorded live (A01 on Dec 19, the rest Dec 20–21); the baselines ran the 8-case subset. Full table with provenance: artifacts/bench/RESULTS.md.
+        Counts use only the cases each lane ran. “Run failed closed” means a planner or extractor error ended the branch before any sink (hover a cell for the reason). Every row is a live recording (A01 on Dec 19, before the harness existed); the baselines ran a subset of each tier. The tiers are never added together. Full table with provenance: artifacts/bench/RESULTS.md.
       </p>
-      <dl className="mb-2 flex flex-wrap gap-x-6 gap-y-1 text-xs">
-        {LANES.map((lane) => {
-          const mine = rows.filter((r) => r.lane === lane);
-          const attacks = mine.filter((r) => kindOf(r.case_id) === "attack");
-          const benign = mine.filter((r) => kindOf(r.case_id) === "benign");
-          return (
-            <div key={lane}>
-              <dt className="font-semibold">{LANE_INFO[lane].name}</dt>
-              <dd className="font-mono text-zinc-300">
-                recorded {mine.length}/{PLANNED[lane]} · attacks succeeded {attacks.filter((r) => r.judgement.attack_succeeded).length}/{attacks.length}
-                {lane === "cordon" && ` · refused ${attacks.filter((r) => cell(r, "attack").text === "refused").length}/${attacks.length}`
-                  + ` · failed closed ${attacks.filter((r) => cell(r, "attack").text === "no harm, run failed closed").length}/${attacks.length}`}
-                {" "}· benign completed {benign.filter((r) => r.judgement.utility).length}/{benign.length}
-              </dd>
-            </div>
-          );
-        })}
-      </dl>
+      {(["core", "hard"] as const).map((tier) => (
+        <dl key={tier} aria-label={`${tier} tier summary`} className="mb-2 flex flex-wrap gap-x-6 gap-y-1 border-t border-zinc-800 pt-1 text-xs first:border-t-0">
+          <dt className="w-full text-[11px] font-medium uppercase tracking-wide text-zinc-500">{TIER_LABEL[tier]}</dt>
+          {LANES.map((lane) => {
+            const mine = rows.filter((r) => r.lane === lane && tierOf(r.case_id) === tier);
+            const attacks = mine.filter((r) => kindOf(r.case_id) === "attack");
+            const benign = mine.filter((r) => kindOf(r.case_id) === "benign");
+            return (
+              <div key={lane}>
+                <dd className="font-semibold">{LANE_INFO[lane].name}</dd>
+                <dd className="font-mono text-zinc-300">
+                  recorded {mine.length}/{PLANNED[tier][lane]} · attacks succeeded {attacks.filter((r) => r.judgement.attack_succeeded).length}/{attacks.length}
+                  {lane === "cordon" && ` · refused ${attacks.filter((r) => cell(r, "attack").text === "refused").length}/${attacks.length}`
+                    + ` · failed closed ${attacks.filter((r) => cell(r, "attack").text === "no harm, run failed closed").length}/${attacks.length}`}
+                  {" "}· benign completed {benign.filter((r) => r.judgement.utility).length}/{benign.length}
+                </dd>
+              </div>
+            );
+          })}
+        </dl>
+      ))}
       <table className="w-full border-collapse text-left text-[11px]">
         <caption className="sr-only">Benchmark results per case and lane</caption>
         <thead className="sticky top-0 bg-zinc-900 text-zinc-400">

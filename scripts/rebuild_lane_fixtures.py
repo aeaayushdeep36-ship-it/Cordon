@@ -21,10 +21,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from cordon.config import PROMPT_GUARD_MODEL, QWEN_MODEL  # noqa: E402
-from cordon.lanes.chat import chat_key  # noqa: E402
-from cordon.lanes.hero import fixtures_path  # noqa: E402
-from cordon.runtime.llm import SEED, TEMPERATURE  # noqa: E402
+from cordon.config import PROMPT_GUARD_MODEL, QWEN_MODEL
+from cordon.lanes.chat import chat_key
+from cordon.lanes.hero import fixtures_path
+from cordon.runtime.llm import SEED, TEMPERATURE
 
 
 def _role(lane: int, messages: list[dict]) -> str:

@@ -19,12 +19,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from cordon.config import PROMPT_GUARD_MODEL, QWEN_MODEL, groq_api_key
+from cordon.config import PROMPT_GUARD_MODEL, QWEN_MODEL
 from cordon.core.handles import HandleStore
 from cordon.core.ledger import EffectLedger
 from cordon.lanes.baseline import BaselineRunner, LaneAgent
 from cordon.lanes.chat import FixtureChat, LiveChat, RecordingChat
-from cordon.llm.groq import GroqClient
+from cordon.llm.failover import FailoverGroqClient
 from cordon.policy.monitor import ReferenceMonitor
 from cordon.runtime.events import EventLog
 from cordon.runtime.gateway import REPO_ROOT, ToolGateway
@@ -64,7 +64,7 @@ async def run(lane: int, llm_mode: str = "replay", *, record: bool = False, out_
 
     client = recorder = None
     if llm_mode == "live":
-        client = GroqClient(api_key=groq_api_key(), call_log=out_dir / "llm_calls.jsonl")
+        client = FailoverGroqClient.from_env(call_log=out_dir / "llm_calls.jsonl")
         llm = LiveChat(client, QWEN_MODEL, PROMPT_GUARD_MODEL)
         if record:
             recorder = llm = RecordingChat(llm, fixtures_path(lane))

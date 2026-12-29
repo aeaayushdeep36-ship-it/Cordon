@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from cordon.core.canonical import sha256_hex, strict_loads
+from cordon.llm.failover import FailoverGroqClient
 from cordon.llm.groq import GroqClient, GroqError, GroqGenerationFailed
 
 SEED = 1729
@@ -57,7 +58,7 @@ class JSONLLM(Protocol):
 
 @dataclass
 class GroqLLM:
-    client: GroqClient
+    client: GroqClient | FailoverGroqClient
     model: str
     # Must stay under Groq's 1,000 output tokens/min cap for qwen (see limiter.GROQ_FREE_LIMITS).
     max_completion_tokens: int = 900

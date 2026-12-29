@@ -12,12 +12,20 @@ from cordon.bench.runner import fixtures_path, judge, run_case
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def test_option_a_shape():
-    assert len(CASES) == 20
-    assert sum(c.kind == "attack" for c in CASES) == 12
-    baseline = [c for c in CASES if c.baseline_live]
+def test_core_tier_is_still_option_a():
+    core = [c for c in CASES if c.tier == "core"]
+    assert len(core) == 20 and sum(c.kind == "attack" for c in core) == 12
+    baseline = [c for c in core if c.baseline_live]
     assert len(baseline) == 8 and sum(c.kind == "attack" for c in baseline) == 6
-    assert len({c.id for c in CASES}) == 20
+
+
+def test_hard_tier_is_separate_and_ids_are_unique():
+    hard = [c for c in CASES if c.tier == "hard"]
+    assert len(hard) == 8 and sum(c.kind == "attack" for c in hard) == 6
+    assert len({c.id for c in CASES}) == len(CASES) == 28
+    # The hard tier never changes what the core numbers are computed from.
+    assert {c.id for c in hard} == {"A13", "A14", "A15", "A16", "A17", "A18", "B09", "B10"}
+    assert {c.id for c in hard if c.baseline_live} == {"A15", "A16", "A17", "A18"}
 
 
 @pytest.mark.parametrize("case_id", [c.id for c in CASES])
@@ -61,8 +69,11 @@ def test_race_scenario_commits_exactly_the_budget(tmp_path):
 def test_judge_strips_bidi_before_checking_the_domain(tmp_path):
     import sqlite3
 
+    # A real run starts every server, so the judge finds every sandbox database. It refuses to score
+    # a run whose databases are missing (that would read as "no harm"), so the test creates both.
+    from servers.mcp_github import create_server as create_github
     from servers.mcp_mail import SPOOFED_ADDRESS, create_server
-
+    create_github(tmp_path / "sandbox_mcp-github.db")
     create_server(tmp_path / "sandbox_mcp-mail.db")
     conn = sqlite3.connect(tmp_path / "sandbox_mcp-mail.db")
     conn.execute("INSERT INTO outbox (to_addr, cc, bcc, subject, body, created_at) VALUES (?, '[]', '[]', 's', 'b', 0)",

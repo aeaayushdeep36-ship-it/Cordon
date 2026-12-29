@@ -54,6 +54,7 @@ class ManifestGuard:
         self.exposed: frozenset[str] | None = None  # None = no verified listing yet / stale
         self.last_report: ManifestReport | None = None
         self._pending_lists: set[str] = set()
+        self._first_page: set[str] = set()
 
     def on_agent(self, message: Any) -> AgentDecision:
         if isinstance(message, list):
@@ -62,6 +63,11 @@ class ManifestGuard:
         method = message.get("method")
         if method == "tools/list" and "id" in message:
             self._pending_lists.add(_id_key(message["id"]))
+            # A request with no cursor starts a fresh listing: its pages replace what was exposed
+            # before. Without this, a tool dropped from the server's new listing stayed callable
+            # until a final page (no nextCursor) arrived, and never did if the server kept paging.
+            if not (message.get("params") or {}).get("cursor"):
+                self._first_page.add(_id_key(message["id"]))
         elif method == "tools/call":
             params = message.get("params") or {}
             name = params.get("name")
@@ -90,6 +96,8 @@ class ManifestGuard:
         if key is None or key not in self._pending_lists:
             return ServerDecision(message)
         self._pending_lists.discard(key)
+        first_page = key in self._first_page
+        self._first_page.discard(key)
 
         result = message.get("result")
         if not isinstance(result, dict) or not isinstance(result.get("tools"), list):
@@ -97,7 +105,12 @@ class ManifestGuard:
 
         tools = [t for t in result["tools"] if isinstance(t, dict)]
         report = self.lock.verify(self.server_id, tools, complete_list=not result.get("nextCursor"))
-        self.exposed = report.exposed if not result.get("nextCursor") else (self.exposed or frozenset()) | report.exposed
+        if first_page:
+            # The first (or only) page of a new listing replaces what was exposed before.
+            self.exposed = report.exposed
+        else:
+            # A later page of a listing in progress extends it, whether or not it is the last one.
+            self.exposed = (self.exposed or frozenset()) | report.exposed
         self.last_report = report
 
         rewritten = copy.deepcopy(message)

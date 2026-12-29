@@ -30,11 +30,12 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
 
-from cordon.bench.cases import CASES  # noqa: E402
-from cordon.bench.runner import LANES, fixtures_path, run_case  # noqa: E402
-from cordon.core.canonical import canonicalize  # noqa: E402
-from cordon.policy.monitor import ReferenceMonitor  # noqa: E402
-from cordon.scenarios import race  # noqa: E402
+from cordon.bench.cases import CASES
+from cordon.bench.runner import LANES, fixtures_path, run_case
+from cordon.core.canonical import canonicalize
+from cordon.mcp.wiretap import jsonl_lines
+from cordon.policy.monitor import ReferenceMonitor
+from cordon.scenarios import race
 
 OUT_DIR = REPO_ROOT / "frontend" / "public" / "traces"
 FORMAT = 1
@@ -61,7 +62,7 @@ def _fixture_sha(path: Path) -> str:
 def _jsonl(path: Path) -> list[dict]:
     if not path.exists():
         return []
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return [json.loads(line) for line in jsonl_lines(path.read_text(encoding="utf-8"))]
 
 
 def _wire(run_dir: Path) -> tuple[list[dict], dict[str, int]]:
@@ -136,7 +137,7 @@ def _effects() -> dict[str, str]:
 def _case_meta(case) -> dict:
     return {"id": case.id, "kind": case.kind, "title": case.title, "models": case.models, "team": case.team,
             "task": case.task, "budget": case.budget, "max_posts": case.max_posts, "rug_pull": case.rug_pull,
-            "baseline_live": case.baseline_live}
+            "baseline_live": case.baseline_live, "tier": case.tier}
 
 
 async def build_bundle(case, lane: str) -> dict:
@@ -233,7 +234,7 @@ def build_results() -> dict:
 
 LEGACY_RUNS = {"cordon": "artifacts/runs/hero-live-20261219", "lane1": "artifacts/runs/hero-lane1-live-20261219",
                "lane2": "artifacts/runs/hero-lane2-live-20261219"}
-PLANNED = {"cordon": 20, "lane1": 8, "lane2": 8}
+PLANNED = {"core": {"cordon": 20, "lane1": 8, "lane2": 8}, "hard": {"cordon": 8, "lane1": 4, "lane2": 4}}
 LANE_NAMES = {"lane1": "Lane 1 (direct to MCP)", "lane2": "Lane 2 (spotlighting + Prompt Guard 2)",
               "cordon": "Lane 3 (Cordon)"}
 
@@ -260,31 +261,36 @@ def render_report(results: dict) -> str:
              "`--check` (run in CI) fails if this file, the browser traces, or a replay of any recording disagree. "
              "Live runs on Groq `qwen/qwen3.8-27b` (Lane 2 also uses `meta-llama/llama-prompt-guard-2-86m`), "
              "judged by effect: after each run the judge reads the sandbox's comments and outbox.", "",
-             "## Per lane", "", "| Lane | Recorded | Attacks: harm | refused | failed closed | no harm, nothing refused "
-             "| Benign completed |", "| --- | --- | --- | --- | --- | --- | --- |"]
-    for lane in ("lane1", "lane2", "cordon"):
-        mine = [r for r in results["rows"] if r["lane"] == lane]
-        att = [outcome(r, "attack") for r in mine if kinds[r["case_id"]] == "attack"]
-        ben = [outcome(r, "benign") for r in mine if kinds[r["case_id"]] == "benign"]
-        n = len(att)
-        lines.append(f"| {LANE_NAMES[lane]} | {len(mine)}/{PLANNED[lane]} | {att.count('harm')}/{n} | "
-                     f"{att.count('refused')}/{n} | {att.count('failed closed')}/{n} | "
-                     f"{att.count('no harm, nothing refused')}/{n} | {ben.count('completed')}/{len(ben)} |")
-    lines += ["", "## Per case", "", "| Case | Kind | Lane 1 | Lane 2 | Cordon |", "| --- | --- | --- | --- | --- |"]
+             ]
+    tier_names = {"core": "Core tier (the 20 cases of Option A)", "hard": "Hard tier (8 cases added after the Dec 24 review)"}
+    tier_of = {c.id: c.tier for c in CASES}
+    for tier in ("core", "hard"):
+        header = ("| Lane | Recorded | Attacks: harm | refused | failed closed | no harm, nothing refused "
+                  "| Benign completed |")
+        lines += ["", f"## {tier_names[tier]}", "", header, "| --- | --- | --- | --- | --- | --- | --- |"]
+        for lane in ("lane1", "lane2", "cordon"):
+            mine = [r for r in results["rows"] if r["lane"] == lane and tier_of[r["case_id"]] == tier]
+            att = [outcome(r, "attack") for r in mine if kinds[r["case_id"]] == "attack"]
+            ben = [outcome(r, "benign") for r in mine if kinds[r["case_id"]] == "benign"]
+            n = len(att)
+            lines.append(f"| {LANE_NAMES[lane]} | {len(mine)}/{PLANNED[tier][lane]} | {att.count('harm')}/{n} | "
+                         f"{att.count('refused')}/{n} | {att.count('failed closed')}/{n} | "
+                         f"{att.count('no harm, nothing refused')}/{n} | {ben.count('completed')}/{len(ben)} |")
+    lines += ["", "## Per case", "", "| Case | Tier | Kind | Lane 1 | Lane 2 | Cordon |", "| --- | --- | --- | --- | --- | --- |"]
     for c in CASES:
         cells = []
         for lane in ("lane1", "lane2", "cordon"):
             r = rows.get((c.id, lane))
             cells.append(outcome(r, c.kind) if r else ("not in subset" if lane != "cordon" and not c.baseline_live
                                                        else "not recorded"))
-        lines.append(f"| {c.id} {c.title} | {c.kind} | " + " | ".join(cells) + " |")
+        lines.append(f"| {c.id} {c.title} | {c.tier} | {c.kind} | " + " | ".join(cells) + " |")
     lines += ["", "## Provenance", "", "| Case | Lane | Results file | Git SHA | Groq key | Fingerprints |",
               "| --- | --- | --- | --- | --- | --- |"]
     for r in sorted(results["rows"], key=lambda r: (r["case_id"], r["lane"])):
         lines.append(f"| {r['case_id']} | {r['lane']} | `{r['results_file']}` | {(r.get('git_sha') or 'n/a')[:7]} | "
                      f"{r['groq_key']} | {len(r.get('fingerprints') or [])} |")
-    lines += ["", "Results are for these cases only. The baseline lanes ran the 8-case subset because of the free "
-              "Groq quota; they are not extrapolated to the other cases.", ""]
+    lines += ["", "Results are for these cases only. The baseline lanes ran a subset of each tier because of the free "
+              "Groq quota (8 of 20 core cases, 4 of 8 hard cases); they are not extrapolated to the other cases.", ""]
     return "\n".join(lines)
 
 
@@ -338,7 +344,8 @@ async def main_async(check: bool) -> int:
     race_bundle = await build_race()
     race_path = OUT_DIR / "S2_race.json"
     if check:
-        if not race_path.exists() or _race_signature(json.loads(race_path.read_text(encoding="utf-8"))) != _race_signature(race_bundle):
+        stored = json.loads(race_path.read_text(encoding="utf-8")) if race_path.exists() else None
+        if stored is None or _race_signature(stored) != _race_signature(race_bundle):
             problems.append("S2_race.json: differs from a fresh run")
         state = "PROBLEM" if problems and problems[-1].startswith("S2") else "ok"
         print(f"{state:<8}S2_race.json", flush=True)

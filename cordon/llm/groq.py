@@ -25,6 +25,7 @@ from cordon.llm.limiter import (
 )
 
 GROQ_BASE_URL = "https://api.groq.com/openai/v1"
+MAX_RETRY_AFTER_SECONDS = 120.0  # beyond this a 429 is a spent quota, not a burst worth waiting out
 RATE_HEADERS = (
     "x-ratelimit-limit-requests",
     "x-ratelimit-limit-tokens",
@@ -37,10 +38,13 @@ RATE_HEADERS = (
 
 
 class GroqError(Exception):
-    def __init__(self, message: str, *, status: int | None = None, body: Any = None) -> None:
+    def __init__(
+        self, message: str, *, status: int | None = None, body: Any = None, retry_after: float | None = None
+    ) -> None:
         super().__init__(message)
         self.status = status
         self.body = body
+        self.retry_after = retry_after  # seconds Groq asked us to wait, when it said
 
 
 class GroqGenerationFailed(GroqError):
@@ -90,12 +94,13 @@ class GroqClient:
     api_key: str
     base_url: str = GROQ_BASE_URL
     limiters: dict[str, RateLimiter] = field(
-        default_factory=lambda: {m: RateLimiter(l) for m, l in GROQ_FREE_LIMITS.items()}
+        default_factory=lambda: {model: RateLimiter(limits) for model, limits in GROQ_FREE_LIMITS.items()}
     )
     transport: httpx.AsyncBaseTransport | None = None
     call_log: Path | None = None
     timeout: float = 60.0
     max_retries: int = 2
+    key_slot: str | None = None  # which key this client holds ("main" or "test"); logged, never the key
 
     def __post_init__(self) -> None:
         if not self.api_key:
@@ -120,6 +125,8 @@ class GroqClient:
 
     def _log(self, entry: dict[str, Any]) -> None:
         if self.call_log:
+            if self.key_slot:
+                entry = {**entry, "key_slot": self.key_slot}
             with Path(self.call_log).open("a", encoding="utf-8", newline="\n") as fh:
                 fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
@@ -179,8 +186,14 @@ class GroqClient:
                     "call_id": call_id, "ts": time.time(), "model": model, "status": 429,
                     "attempt": attempt, "rate_headers": rate_headers, "error": payload,
                 })
+                if retry_after > MAX_RETRY_AFTER_SECONDS:
+                    # A wait this long means a daily limit, not a burst. Sleeping through it would hold
+                    # the caller for hours (and stop a fallback key from taking over), so fail now.
+                    raise GroqRateLimited(f"Groq returned 429 with retry-after {retry_after:.0f}s",
+                                          status=429, body=payload, retry_after=retry_after)
                 if attempt == self.max_retries:
-                    raise GroqRateLimited("Groq returned 429 after retries", status=429, body=payload)
+                    raise GroqRateLimited("Groq returned 429 after retries", status=429, body=payload,
+                                          retry_after=retry_after)
                 continue
 
             if resp.status_code >= 400:
