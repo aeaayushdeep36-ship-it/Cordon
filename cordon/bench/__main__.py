@@ -117,6 +117,8 @@ async def _validate() -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(prog="python -m cordon.bench")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("list")
