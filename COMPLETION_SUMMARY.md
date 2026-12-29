@@ -82,9 +82,9 @@ semantic-review/  Audit artifacts (new)
 
 #### Critical Issues Fixed:
 
-**1. Gate Exhaustion** ✅
+**1. Gate Exhaustion** (PARTIALLY MITIGATED)
 - **Issue**: One client could open unlimited pending gates
-- **Fix**: Per-client limit (5), global limit (50), automatic sweep
+- **Current state on `main`**: `MAX_PENDING_GATES_PER_CLIENT = 5` and `MAX_PENDING_GATES_GLOBAL = 50` defined in `cordon/api/runs.py`; `GateController` tracks `client_pending` and sweeps expired gates; `MAX_ACTIVE_RUNS = 1` and `ClientLimiter` bound concurrent and per-client API runs
 - **Files**: `cordon/runtime/gate.py`, `cordon/api/runs.py`
 
 **2. Privilege Escalation** ✅
@@ -103,13 +103,13 @@ semantic-review/  Audit artifacts (new)
 
 **5. Race Condition** ✅
 - **Issue**: Non-atomic quota check-and-increment
-- **Fix**: Atomic check in `_LiveDay.take()`
+- **Fix**: `_LiveDay.left()` and `_LiveDay.take()` guarded by `threading.Lock()`
 - **Files**: `cordon/api/runs.py`
 
-**6. Branch ID Validation** ✅
+**6. Branch ID Validation** (MODULE ADDED — NOT YET WIRED)
 - **Issue**: Missing format validation
-- **Fix**: New validation module, rejects path traversal
-- **Files**: `cordon/core/validation.py` (new)
+- **Current state on `main`**: `cordon/core/validation.py` created (rejects path traversal, control chars, >512 chars), not yet wired into gateway/handoff call sites
+- **Files**: `cordon/core/validation.py`
 
 **7. API Key Leak** ✅
 - **Status**: Keys already logged by slot only
@@ -137,10 +137,9 @@ semantic-review/  Audit artifacts (new)
 **Verification**:
 ```json
 {
-  "git_sha": "d943f7d49422",
   "service": "cordon",
   "version": "0.1.0",
-  "live_llm_configured": false
+  "live_llm_configured": true
 }
 ```
 

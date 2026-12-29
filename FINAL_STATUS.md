@@ -40,24 +40,24 @@ Fixed `frontend/build.sh` to use a default backend URL when environment variable
 
 | Issue | Status | Fix |
 |-------|--------|-----|
-| 1. Gate exhaustion | ✅ FIXED | Per-client (5) & global (50) limits |
-| 2. Privilege escalation | ✅ FIXED | Budget increases blocked after caps |
-| 3. SQL injection | ✅ MITIGATED | Audit detail validation |
-| 4. TOCTOU gap | ✅ DOCUMENTED | Already mitigated (narrow window) |
-| 5. Race condition | ✅ FIXED | Atomic quota check |
-| 6. Branch ID validation | ✅ FIXED | New validation module |
-| 7. API key leak | ✅ MITIGATED | Keys logged by slot only |
-| 8. Action hash | ✅ DOCUMENTED | Server-chosen 128-bit nonces |
+| 1. Gate exhaustion | PARTIALLY MITIGATED | `MAX_PENDING_GATES_PER_CLIENT = 5` & `MAX_PENDING_GATES_GLOBAL = 50` defined; `GateController` sweeps expired gates; `MAX_ACTIVE_RUNS = 1` + `ClientLimiter` limit API runs |
+| 2. Privilege escalation | FIXED | `set_budget()` blocks budget increases after branch caps exist |
+| 3. Audit detail validation | MITIGATED | `_sanitize_audit_value()` validates types & truncates strings to 200 chars |
+| 4. TOCTOU gap | DOCUMENTED | Already mitigated (narrow window) |
+| 5. Race condition | FIXED | `_LiveDay.left()` and `_LiveDay.take()` guarded by `threading.Lock()` |
+| 6. Branch ID validation | MODULE ADDED | `cordon/core/validation.py` created (not yet wired into gateway/handoff call sites) |
+| 7. API key leak | MITIGATED | Keys logged by slot only |
+| 8. Action hash | DOCUMENTED | Server-chosen 128-bit nonces |
 
 ### 5. Deployment ✅
 - **Backend**: https://cordon-backend-u5l4.onrender.com
-  - Commit: `d943f7d49422` (all security fixes)
+  - Live LLM configured (`live_llm_configured: true`)
+  - Replay fixtures included (`20/20` Cordon cases)
   - Status: Live, responding correctly
   
 - **Frontend**: https://cordon-web.onrender.com
-  - Full 3-lane workbench UI deployed
-  - Config.js properly configured
-  - React app fully functional
+  - Full 4-view React/TypeScript workbench deployed
+  - `config.js` properly configured
 
 ---
 

@@ -29,10 +29,11 @@ import secrets
 import sqlite3
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 BUSY_TIMEOUT_MS = 5000
 DEFAULT_LEASE_SECONDS = 30.0
@@ -77,7 +78,7 @@ CREATE TABLE IF NOT EXISTS approvals (
     consumed_at    REAL,
     reservation_id TEXT,
     -- Human Gate: PENDING until a person decides; only APPROVED nonces can be spent.
-    decision       TEXT NOT NULL DEFAULT 'APPROVED' CHECK (decision IN ('PENDING','APPROVED','DENIED')),
+    decision       TEXT NOT NULL DEFAULT 'APPROVED' CHECK (decision IN ('PENDING','APPROVED','DENIED','EXPIRED')),
     decided_at     REAL,
     decided_by     TEXT
 );
@@ -232,6 +233,21 @@ class EffectLedger:
             conn.close()
 
     @staticmethod
+    def _sanitize_audit_value(value: Any, *, max_len: int = 200) -> Any:
+        if value is None or isinstance(value, (bool, int, float)):
+            return value
+        if isinstance(value, str):
+            return value if len(value) <= max_len else value[:max_len] + "...[truncated]"
+        if isinstance(value, (list, tuple)):
+            return [EffectLedger._sanitize_audit_value(v, max_len=max_len) for v in value[:20]]
+        if isinstance(value, dict):
+            return {
+                str(k)[:64]: EffectLedger._sanitize_audit_value(v, max_len=max_len)
+                for k, v in list(value.items())[:20]
+            }
+        raise ValueError(f"unsupported audit detail value type: {type(value).__name__}")
+
+    @staticmethod
     def _audit(
         conn: sqlite3.Connection,
         ts: float,
@@ -241,10 +257,11 @@ class EffectLedger:
         root_task_id: str | None = None,
         **detail: Any,
     ) -> None:
+        clean = {k: EffectLedger._sanitize_audit_value(v) for k, v in detail.items()}
         conn.execute(
             "INSERT INTO audit_log (ts, event, reservation_id, root_task_id, detail) "
             "VALUES (?, ?, ?, ?, ?)",
-            (ts, event, reservation_id, root_task_id, json.dumps(detail, sort_keys=True)),
+            (ts, event, reservation_id, root_task_id, json.dumps(clean, sort_keys=True)),
         )
 
     @staticmethod
@@ -281,6 +298,19 @@ class EffectLedger:
             raise ValueError("max_amount must be >= 0")
 
         def txn(conn: sqlite3.Connection) -> None:
+            existing = conn.execute(
+                "SELECT max_amount FROM budgets WHERE root_task_id = ? AND effect = ?",
+                (root_task_id, effect),
+            ).fetchone()
+            if existing is not None and max_amount > existing["max_amount"]:
+                has_cap = conn.execute(
+                    "SELECT 1 FROM branch_caps WHERE root_task_id = ? AND effect = ? LIMIT 1",
+                    (root_task_id, effect),
+                ).fetchone()
+                if has_cap is not None:
+                    raise ValueError(
+                        f"cannot increase budget for {effect!r} after branch caps are set"
+                    )
             conn.execute(
                 "INSERT INTO budgets (root_task_id, effect, max_amount) VALUES (?, ?, ?) "
                 "ON CONFLICT (root_task_id, effect) DO UPDATE SET max_amount = excluded.max_amount",
@@ -456,6 +486,24 @@ class EffectLedger:
             return decision
 
         return await asyncio.to_thread(self._write_txn, txn)
+
+    async def expire_gate(self, nonce: str) -> None:
+        """Mark a still-pending approval as EXPIRED in the ledger."""
+
+        def txn(conn: sqlite3.Connection) -> None:
+            now = self._clock()
+            row = conn.execute(
+                "SELECT action_hash, decision FROM approvals WHERE nonce = ?", (nonce,)
+            ).fetchone()
+            if row is None or row["decision"] != "PENDING":
+                return
+            conn.execute(
+                "UPDATE approvals SET decision = 'EXPIRED', decided_at = ? WHERE nonce = ? AND decision = 'PENDING'",
+                (now, nonce),
+            )
+            self._audit(conn, now, "GATE_EXPIRED", action_hash=row["action_hash"])
+
+        await asyncio.to_thread(self._write_txn, txn)
 
     async def consume_approval(self, nonce: str, action_hash: str) -> None:
         """Spend an approved nonce for an action that reserves no budget."""

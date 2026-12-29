@@ -18,10 +18,11 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Iterable, Literal
+from typing import Any, Literal
 
 from cordon.core.canonical import sha256_hex
 
@@ -96,6 +97,7 @@ class ManifestLock:
             for name, entry in tools.items():
                 if tool_fingerprint(entry["definition"]) != entry["sha256"]:
                     raise ValueError(f"lock entry {server_id}::{name} does not match its own hash")
+        lock.validate_all()
         return lock
 
     def save(self, path: str | Path) -> None:
@@ -151,14 +153,21 @@ class ManifestLock:
     def verify(
         self, server_id: str, tools: Iterable[dict[str, Any]], *, complete_list: bool = True
     ) -> ManifestReport:
+        tool_list = list(tools)
         pinned = self.servers.get(server_id, {})
         statuses: list[ToolStatus] = []
         exposed: set[str] = set()
         seen: set[str] = set()
-
-        for tool in tools:
+        counts: dict[str, int] = {}
+        for tool in tool_list:
             name = tool.get("name")
-            if not isinstance(name, str) or name in seen:
+            if isinstance(name, str):
+                counts[name] = counts.get(name, 0) + 1
+        duplicates = {name for name, count in counts.items() if count > 1}
+
+        for tool in tool_list:
+            name = tool.get("name")
+            if not isinstance(name, str) or name in duplicates or name in seen:
                 statuses.append(ToolStatus(str(name), "shadowing", "missing or duplicate tool name"))
                 continue
             seen.add(name)
@@ -189,8 +198,9 @@ class ManifestLock:
             ))
 
         if complete_list:
-            for name in sorted(set(pinned) - seen):
-                statuses.append(ToolStatus(name, "removed", "pinned tool missing from tools/list"))
+            statuses.extend(
+                ToolStatus(name, "removed", "pinned tool missing from tools/list") for name in sorted(set(pinned) - seen)
+            )
 
         states = {s.state for s in statuses}
         if states & {"changed", "removed", "shadowing"}:

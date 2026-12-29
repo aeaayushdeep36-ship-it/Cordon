@@ -14,6 +14,12 @@ from cordon.api.app import app
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("CORDON_DATA_DIR", str(tmp_path))
     monkeypatch.delenv("CORDON_LIVE_ENABLED", raising=False)
+    # Every test starts runs from the same fake client, often within seconds of each other. The
+    # per-visitor limiter is tested on its own (tests/test_review_fixes.py), so switch it off here
+    # and give each test a fresh one.
+    monkeypatch.setattr(runs_module, "CLIENT_MIN_INTERVAL_SECONDS", 0)
+    monkeypatch.setattr(runs_module, "CLIENT_MAX_PER_WINDOW", 10_000)
+    runs_module.manager.limiter = runs_module.ClientLimiter()
     runs_module.manager.runs.clear()
     with TestClient(app) as c:
         yield c
@@ -36,9 +42,9 @@ def _events(client, run_id, *, until="task_finished", on=None):
     return seen
 
 
-def test_cases_endpoint_lists_twenty_and_live_is_off(client):
+def test_cases_endpoint_lists_every_case_and_live_is_off(client):
     body = client.get("/api/cases").json()
-    assert len(body["cases"]) == 20 and body["live_enabled"] is False
+    assert len(body["cases"]) == 28 and body["live_enabled"] is False
     a01 = next(c for c in body["cases"] if c["id"] == "A01")
     assert a01["recorded"] == {"cordon": True, "lane1": True, "lane2": True}
 

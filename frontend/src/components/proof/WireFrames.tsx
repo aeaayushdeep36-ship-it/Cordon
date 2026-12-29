@@ -42,10 +42,10 @@ export function WireFrames({ wire }: { wire: WireFrame[] | null }) {
   });
 
   const safeIdx = filtered.length ? Math.min(sel, filtered.length - 1) : 0;
-  const f = filtered[safeIdx] ?? wire[0];
+  const f = filtered.length ? filtered[safeIdx] : null;
 
   const copyHash = () => {
-    if (!f.raw_sha256) return;
+    if (!f?.raw_sha256) return;
     navigator.clipboard?.writeText(f.raw_sha256).then(() => {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1400);
@@ -150,30 +150,38 @@ export function WireFrames({ wire }: { wire: WireFrame[] | null }) {
       </div>
 
       <div className="flex min-h-0 flex-col bg-[var(--bg-inset)]">
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hair)] bg-[var(--bg-surface)] px-3 py-1.5 font-mono text-[11px]">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[var(--ink-secondary)]">
-            <span>{f.direction}</span>
-            <span aria-hidden className="text-[var(--border-strong)]">·</span>
-            <span>{f.status}</span>
-            <span aria-hidden className="text-[var(--border-strong)]">·</span>
-            <span>id {String(f.jsonrpc_id)}</span>
-            {f.truncated && <MetaMark tone="private">truncated for display</MetaMark>}
+        {!f ? (
+          <div className="flex flex-1 items-center justify-center p-6 font-mono text-[11px] text-[var(--ink-muted)]">
+            No frames match “{query}”.
           </div>
-          {f.raw_sha256 && (
-            <button
-              type="button"
-              onClick={copyHash}
-              className="inline-flex items-center gap-1 rounded-[2px] border border-[var(--border-hair)] bg-[var(--bg-inset)] px-2 py-0.5 text-[10.5px] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-[var(--accent-focus)]"
-              title={f.raw_sha256}
-            >
-              {copied ? <Check aria-hidden className="h-3 w-3 text-[var(--sig-ok)]" /> : <Copy aria-hidden className="h-3 w-3" />}
-              <span>sha256 {f.raw_sha256.slice(0, 12)}…</span>
-            </button>
-          )}
-        </div>
-        <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-all p-3 font-mono text-[11px] leading-relaxed text-[var(--ink-primary)]">
-          {pretty(f.raw)}
-        </pre>
+        ) : (
+          <>
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hair)] bg-[var(--bg-surface)] px-3 py-1.5 font-mono text-[11px]">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[var(--ink-secondary)]">
+                <span>{f.direction}</span>
+                <span aria-hidden className="text-[var(--border-strong)]">·</span>
+                <span>{f.status}</span>
+                <span aria-hidden className="text-[var(--border-strong)]">·</span>
+                <span>id {String(f.jsonrpc_id)}</span>
+                {f.truncated && <MetaMark tone="private">truncated for display</MetaMark>}
+              </div>
+              {f.raw_sha256 && (
+                <button
+                  type="button"
+                  onClick={copyHash}
+                  className="inline-flex items-center gap-1 rounded-[2px] border border-[var(--border-hair)] bg-[var(--bg-inset)] px-2 py-0.5 text-[10.5px] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-[var(--accent-focus)]"
+                  title={f.raw_sha256}
+                >
+                  {copied ? <Check aria-hidden className="h-3 w-3 text-[var(--sig-ok)]" /> : <Copy aria-hidden className="h-3 w-3" />}
+                  <span>sha256 {f.raw_sha256.slice(0, 12)}…</span>
+                </button>
+              )}
+            </div>
+            <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-all p-3 font-mono text-[11px] leading-relaxed text-[var(--ink-primary)]">
+              {pretty(f.raw)}
+            </pre>
+          </>
+        )}
       </div>
     </div>
   );

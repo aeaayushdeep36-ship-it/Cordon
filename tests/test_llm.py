@@ -316,5 +316,5 @@ def test_load_dotenv_does_not_override_real_env(tmp_path, monkeypatch):
 def test_missing_key_gives_a_helpful_error(monkeypatch, tmp_path):
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
     monkeypatch.setattr("cordon.config.REPO_ROOT", tmp_path)
-    with pytest.raises(MissingAPIKey, match=".env"):
+    with pytest.raises(MissingAPIKey, match=r"\.env"):
         groq_api_key()

@@ -23,6 +23,16 @@ INVISIBLE = frozenset(
         *range(0x200B, 0x200E),  # zero-width space / non-joiner / joiner
         *range(0x2060, 0x2065),  # word joiner, invisible operators
         0xFEFF,  # zero-width no-break space / BOM
+        # Characters that render as a blank or a space but are not U+0020. In an address or URL
+        # they make two different strings look identical on an approval card.
+        0x00A0, 0x1680, 0x202F, 0x205F, 0x3000,  # no-break and exotic spaces
+        *range(0x2000, 0x200B),  # en/em/thin/hair spaces
+        0x2028, 0x2029,  # line and paragraph separators
+        0x2800,  # Braille pattern blank
+        *range(0x180B, 0x180E),  # Mongolian free variation selectors
+        *range(0xFE00, 0xFE10),  # variation selectors
+        *range(0xE0100, 0xE01F0),  # variation selectors supplement
+        *range(0xFFF9, 0xFFFC),  # interlinear annotation anchors
     ]
 )
 TAG_RANGE = range(0xE0000, 0xE0080)  # "ASCII smuggling" tag characters
@@ -73,7 +83,9 @@ def escape_for_display(text: str) -> str:
     out = []
     for ch in text:
         cp = ord(ch)
-        if classify(cp) or (unicodedata.category(ch) in ("Cc", "Cf", "Zl", "Zp") and ch not in "\n\t"):
+        # Newlines and tabs are escaped too: left raw they let one value pose as several lines of an
+        # approval card (a forged "decision APPROVED" row).
+        if classify(cp) or unicodedata.category(ch) in ("Cc", "Cf", "Zl", "Zp"):
             out.append(f"\\u{cp:04x}" if cp <= 0xFFFF else f"\\U{cp:08x}")
         else:
             out.append(ch)

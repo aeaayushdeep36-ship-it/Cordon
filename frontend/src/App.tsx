@@ -170,11 +170,12 @@ export default function App() {
   );
 
   const cordonSummary = useMemo(
-    () => (meta ? summarizeTrace(meta, bundles.cordon?.events) : null),
-    [meta, bundles.cordon],
+    () => (meta ? summarizeTrace(meta, cordonEvents) : null),
+    [meta, cordonEvents],
   );
 
-  const effects = bundles.cordon?.effects ?? bundles.lane1?.effects ?? {};
+  const effects: Record<string, string> =
+    mode === "server" ? {} : (bundles.cordon?.effects ?? bundles.lane1?.effects ?? {});
   const cordonUsed = budgetUsage(cordonEvents, "cordon", effects);
 
   const replayGateEvent = useMemo(

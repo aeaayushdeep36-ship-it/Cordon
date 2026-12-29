@@ -18,10 +18,11 @@ export function GateModal({ card, mode }: { card: GateCard; mode: Mode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const denyRef = useRef<HTMLButtonElement>(null);
   const ttl = Math.max(0, card.expires_at - card.created_at);
-  const [deadline] = useState(() => Date.now() + ttl * 1000);
-  const [left, setLeft] = useState(ttl);
+  const deadline = card.expires_at * 1000;
+  const [left, setLeft] = useState(() => Math.max(0, (deadline - Date.now()) / 1000));
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const d = ref.current;
@@ -39,10 +40,11 @@ export function GateModal({ card, mode }: { card: GateCard; mode: Mode }) {
   const decide = async (approve: boolean) => {
     if (mode.kind !== "server") return;
     setBusy(true);
+    setError(null);
     try {
       setResult(await mode.decide(approve));
     } catch (err) {
-      setResult(err instanceof Error ? err.message : String(err));
+      setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
@@ -220,6 +222,11 @@ export function GateModal({ card, mode }: { card: GateCard; mode: Mode }) {
             </>
           ) : (
             <>
+              {error && (
+                <p role="alert" className="mr-auto text-xs text-[var(--sig-bad)]">
+                  {error}
+                </p>
+              )}
               <Button variant="ghost" onClick={close}>Decide later</Button>
               <Button variant="danger" disabled={busy || expired} onClick={() => decide(true)}>
                 Approve this exact call

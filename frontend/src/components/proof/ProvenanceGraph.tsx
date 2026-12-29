@@ -493,7 +493,7 @@ export function ProvenanceGraph({ events }: { events: TraceEvent[] }) {
     return (
       <div className="drafting-grid flex h-full min-h-[10rem] items-center justify-center p-4">
         <p className="border border-[var(--border-hair)] bg-[var(--bg-surface)] px-4 py-2 text-xs text-[var(--ink-muted)]">
-          The provenance graph fills in as Lane 3 calls tools and creates handles.
+          The provenance graph fills in as Cordon calls tools and creates handles.
         </p>
       </div>
     );
@@ -598,7 +598,7 @@ export function ProvenanceGraph({ events }: { events: TraceEvent[] }) {
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <div className="min-h-[16rem] flex-1 bg-[var(--bg-inset)]" role="group" aria-label="Provenance graph">
           <ReactFlow
-            key={`${layout}-${onlyRefusals}-${g.nodes.length}`}
+            key={`${layout}-${onlyRefusals}`}
             nodeTypes={NODE_TYPES}
             nodes={nodes}
             edges={edges}

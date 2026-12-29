@@ -12,7 +12,6 @@ from cordon.core.canonical import (
     strict_loads,
 )
 
-
 # ---------------------------------------------------------------- strict parser
 
 

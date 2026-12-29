@@ -2,15 +2,15 @@
 
 ## Critical Issues Fixed
 
-### 1. Gate Exhaustion (FIXED)
+### 1. Gate Exhaustion (PARTIALLY MITIGATED)
 **Issue**: One client could open unlimited pending gates.
-**Fix**: 
-- Added `MAX_PENDING_GATES_PER_CLIENT = 5` and `MAX_PENDING_GATES_GLOBAL = 50`
-- Track `client_pending` count in `GateController`
-- Sweep expired gates and decrement counts on decision/expiry
-- API endpoint validates limits before opening gates
+**Current state on `main`**:
+- `MAX_PENDING_GATES_PER_CLIENT = 5` and `MAX_PENDING_GATES_GLOBAL = 50` are defined in `cordon/api/runs.py`.
+- `GateController` tracks `client_pending`, sweeps expired gates via `_sweep_expired()`, and exposes `pending_gates_count()` and `client_pending_count()`.
+- At the API layer, `MAX_ACTIVE_RUNS = 1` and `ClientLimiter` limit concurrent and per-client runs.
+- `GateController.decide()` raises `ValueError` on unknown `gate_id` and `ApprovalExpired` after timeout; `wait()` calls `EffectLedger.expire_gate()` on timeout.
 
-**Files**: `cordon/runtime/gate.py`, `cordon/api/runs.py`
+**Files**: `cordon/runtime/gate.py`, `cordon/core/ledger.py`, `cordon/api/runs.py`
 
 ### 2. Privilege Escalation (FIXED)
 **Issue**: Parent could widen budget after child cap set, bypassing attenuation.
@@ -21,12 +21,13 @@
 
 **Files**: `cordon/core/ledger.py`
 
-### 3. SQL Injection in Audit Detail (MITIGATED)
+### 3. Audit Detail Validation (MITIGATED)
 **Issue**: Arbitrary dict serialized to JSON without validation.
 **Fix**:
-- `_audit()` now validates detail values are primitives or simple collections
-- Complex nested structures rejected
-- Long values truncated to 200 chars
+- `EffectLedger._audit()` passes values through `_sanitize_audit_value()`
+- Non-primitive/unsupported types raise `ValueError`
+- Strings are truncated to 200 characters (with `...[truncated]` suffix)
+- Lists/dicts are bounded to 20 entries and sanitized recursively
 
 **Files**: `cordon/core/ledger.py`
 
@@ -37,18 +38,18 @@
 
 ### 5. Race Condition in Live Run Quota (FIXED)
 **Issue**: Non-atomic check-and-increment allowed quota bypass.
-**Fix**: `_LiveDay.take()` now checks and increments in one expression
+**Fix**: `_LiveDay.left()` and `_LiveDay.take()` are guarded by a `threading.Lock()`
 
 **Files**: `cordon/api/runs.py`
 
-### 6. Branch ID Validation (FIXED)
+### 6. Branch ID Validation (MODULE ADDED — NOT YET WIRED)
 **Issue**: Missing format validation allowed path traversal.
-**Fix**:
-- Created `cordon/core/validation.py` with `validate_branch_id()`
-- Rejects `..`, `//`, control chars, non-alphanum except `/_[]-`
-- Length limit 512 chars
+**Current state on `main`**:
+- `cordon/core/validation.py` defines `validate_branch_id()` and `validate_session_id()`
+- Rejects `..`, `//`, control chars, non-alphanumeric chars except `/_[]-`, max length 512 chars
+- Not yet wired into gateway/handoff call sites
 
-**Files**: `cordon/core/validation.py` (new)
+**Files**: `cordon/core/validation.py`
 
 ### 7. API Key Leak in Error Logging (MITIGATED)
 **Issue**: Wire tap might capture keys if echoed in error response.

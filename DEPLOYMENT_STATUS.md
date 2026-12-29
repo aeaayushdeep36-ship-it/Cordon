@@ -7,31 +7,30 @@
 
 All 8 critical security issues have been fixed and deployed:
 
-### 1. Gate Exhaustion - FIXED
-- Per-client limit: 5 pending gates
-- Global limit: 50 pending gates  
-- Automatic sweep of expired gates
+### 1. Gate Exhaustion - PARTIALLY MITIGATED
+- `MAX_PENDING_GATES_PER_CLIENT = 5` and `MAX_PENDING_GATES_GLOBAL = 50` defined in `cordon/api/runs.py`
+- `GateController` tracks `client_pending`, sweeps expired gates, and marks expired approvals in the ledger on timeout
+- `MAX_ACTIVE_RUNS = 1` and `ClientLimiter` bound concurrent and per-client API runs
 
 ### 2. Privilege Escalation - FIXED
 - Budget increases blocked after branch caps set
 - Prevents parent from bypassing child attenuation
 
-### 3. SQL Injection in Audit Log - MITIGATED
-- Detail field validates all values
-- Complex structures rejected
-- Long values truncated to 200 chars
+### 3. Audit Detail Validation - MITIGATED
+- `_sanitize_audit_value()` validates value types and truncates strings to 200 chars
+- Unsupported object types raise `ValueError`
 
 ### 4. TOCTOU Gap in Manifest - DOCUMENTED
 - Gateway already calls `_refresh()` before each tool call
 - Gap is narrow (milliseconds)
 
 ### 5. Race Condition in Live Run Quota - FIXED
-- Atomic check-and-increment in `_LiveDay.take()`
+- `_LiveDay.left()` and `_LiveDay.take()` guarded by `threading.Lock()`
 
-### 6. Branch ID Validation - FIXED
-- New validation module: `cordon/core/validation.py`
-- Rejects path traversal, control chars
-- 512 char length limit
+### 6. Branch ID Validation - MODULE ADDED (NOT YET WIRED)
+- Validation module exists at `cordon/core/validation.py`
+- Rejects path traversal, control chars, 512 char limit
+- Not yet wired into gateway/handoff call sites
 
 ### 7. API Key Leak in Error Logging - MITIGATED
 - Keys already logged by slot only
@@ -53,12 +52,10 @@ All 8 critical security issues have been fixed and deployed:
 - Backend: https://cordon-backend-u5l4.onrender.com
 - Frontend: https://cordon-web.onrender.com
 
-**Commits deployed**:
-1. `fc0c83f` - Two Groq keys with failover
-2. `664ebf3` - Code style: ruff lints and simplifications  
-3. `2a75006` - Add code quality report and security audit findings
-4. `8f47447` - Security fixes: gate exhaustion, privilege escalation, audit validation
-5. `d943f7d` - Fix gate card public() to exclude internal tracking fields
+**Verification**:
+- Live backend `/api/status` reports `live_llm_configured: true`
+- Live backend `/api/cases` reports `live_enabled: true` and `20/20` recorded Cordon replay fixtures
+- `Dockerfile` copies `manifest_lock.json` and `artifacts/bench/fixtures` into `/app/`
 
 ## Verification
 

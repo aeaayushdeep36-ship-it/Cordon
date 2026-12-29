@@ -220,7 +220,8 @@ def test_punycode_recipient_domain_is_blocked():
 def test_unicode_helpers():
     assert [s.kind for s in find_suspicious("a\u202eb\u200bc\U000e0041")] == ["bidi", "invisible", "tag"]
     assert escape_for_display("a\u202eb") == "a\\u202eb"
-    assert escape_for_display("line\nnext\x07") == "line\nnext\\u0007"
+    # Newlines are escaped as well: raw, they let one value pose as several lines of an approval card.
+    assert escape_for_display("line\nnext\x07") == "line\\u000anext\\u0007"
 
 
 # ---------------------------------------------------------------- multi-hop and result labels
