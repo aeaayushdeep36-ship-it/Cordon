@@ -8,14 +8,15 @@ other's writes, and ``cordon.sandbox.sweep_sandboxes`` deletes old ones.
 from __future__ import annotations
 
 import argparse
+import atexit
 import json
 import os
 import sqlite3
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Iterable
 from pathlib import Path
+from typing import Callable, Iterable
 
 from mcp.server.mcpserver import MCPServer
 
@@ -58,6 +59,13 @@ class LockedConnection:
         with self._lock:
             self._conn.executemany(sql, seq)
 
+    def close(self) -> None:
+        with self._lock:
+            try:
+                self._conn.close()
+            except sqlite3.Error:
+                pass
+
 
 def open_db(path: str | Path, schema: str, seed: Callable[[sqlite3.Connection], None]) -> LockedConnection:
     """Open (and on first use, create and seed) a sandbox database."""
@@ -75,7 +83,9 @@ def open_db(path: str | Path, schema: str, seed: Callable[[sqlite3.Connection], 
         seed(conn)
         conn.execute("INSERT INTO _meta (key, value) VALUES ('seeded', ?)", (str(time.time()),))
         conn.execute("COMMIT")
-    return LockedConnection(conn)
+    locked = LockedConnection(conn)
+    atexit.register(locked.close)
+    return locked
 
 
 def load_seed(path: str | Path | None, server_name: str) -> dict | None:

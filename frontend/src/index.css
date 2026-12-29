@@ -1,8 +1,92 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+  --font-display: "Barlow Condensed", "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+}
+
+:root {
+  color-scheme: light;
+  /* Daylight Studio: warm tactile drafting paper + machined aluminum plates */
+  --bg-canvas: #efede6;
+  --bg-surface: #fbfaf7;
+  --bg-track: #e6e3da;
+  --bg-subtle: #e2dfd5;
+  --bg-inset: #f4f2ec;
+  --border-hair: #cfccc2;
+  --border-strong: #a9a598;
+  --ink-primary: #15161a;
+  --ink-secondary: #3f434b;
+  --ink-muted: #646872;
+
+  /* Hardware matte plate shadows */
+  --plate-shadow: 0 1px 0 rgba(255, 255, 255, 0.8) inset, 0 2px 6px rgba(21, 22, 26, 0.06);
+  --track-shadow: inset 0 1px 3px rgba(21, 22, 26, 0.08);
+
+  /* ISA-101 Signal Inks */
+  --sig-ok: #0d6644;
+  --sig-ok-bg: #e6f4ee;
+  --sig-ok-bd: #88c1ac;
+
+  --sig-priv: #9c4b06;
+  --sig-priv-bg: #fcf2e4;
+  --sig-priv-bd: #e0b072;
+
+  --sig-bad: #b42318;
+  --sig-bad-bg: #fdeae7;
+  --sig-bad-bd: #e09c94;
+
+  --sig-gate: #1a4fd6;
+  --sig-gate-bg: #e8f0fe;
+  --sig-gate-bd: #8eb4f2;
+
+  --grid-dot: #c9c6bc;
+  --edge-solid: #3f434b;
+  --edge-dash: #969288;
+  --accent-focus: #1a4fd6;
+  --playhead: #15161a;
+}
+
+.dark {
+  color-scheme: dark;
+  /* Dark Studio: matte anodized slate hardware */
+  --bg-canvas: #121417;
+  --bg-surface: #1b1e24;
+  --bg-track: #14171c;
+  --bg-subtle: #252a33;
+  --bg-inset: #101216;
+  --border-hair: #2d333d;
+  --border-strong: #464f5e;
+  --ink-primary: #f1f3f7;
+  --ink-secondary: #bcc3cf;
+  --ink-muted: #868f9f;
+
+  --plate-shadow: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 2px 8px rgba(0, 0, 0, 0.32);
+  --track-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.45);
+
+  --sig-ok: #4ce0a0;
+  --sig-ok-bg: #0f2920;
+  --sig-ok-bd: #24684e;
+
+  --sig-priv: #f6b655;
+  --sig-priv-bg: #2c1f0e;
+  --sig-priv-bd: #734c16;
+
+  --sig-bad: #fa7b74;
+  --sig-bad-bg: #311416;
+  --sig-bad-bd: #7d292d;
+
+  --sig-gate: #76b0ff;
+  --sig-gate-bg: #112242;
+  --sig-gate-bd: #2d5aa6;
+
+  --grid-dot: #2c313b;
+  --edge-solid: #a5adba;
+  --edge-dash: #58606f;
+  --accent-focus: #76b0ff;
+  --playhead: #f6b655;
 }
 
 html,
@@ -12,11 +96,171 @@ body,
 }
 
 body {
-  @apply bg-zinc-950 font-sans text-zinc-100 antialiased;
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.dark body {
+  letter-spacing: 0.005em;
 }
 
 dialog::backdrop {
-  background: rgb(0 0 0 / 0.7);
+  background: rgb(15 17 22 / 0.56);
+  backdrop-filter: blur(2px);
+}
+
+.dark dialog::backdrop {
+  background: rgb(4 5 8 / 0.72);
+}
+
+/* Tactile recessed rail surface for horizontal transit tracks */
+.track-bed {
+  background-color: var(--bg-track);
+  box-shadow: var(--track-shadow);
+}
+
+/* Elevated matte instrument plate */
+.instrument-plate {
+  background-color: var(--bg-surface);
+  box-shadow: var(--plate-shadow);
+}
+
+/* Subtle hazard diagonal striping strictly for UNTRUSTED / stopped shutter states */
+.hazard-stripe {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--sig-bad-bg),
+    var(--sig-bad-bg) 5px,
+    transparent 5px,
+    transparent 10px
+  );
+}
+
+.drafting-grid {
+  background-image: radial-gradient(circle, var(--grid-dot) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+/* Tactile tape-reel range scrubber */
+input[type="range"].cordon-scrubber {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"].cordon-scrubber::-webkit-slider-runnable-track {
+  height: 6px;
+  background: var(--border-strong);
+  border-radius: 2px;
+}
+
+input[type="range"].cordon-scrubber::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 22px;
+  margin-top: -8px;
+  border-radius: 2px;
+  border: 1.5px solid var(--bg-surface);
+  background: var(--playhead);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.28);
+  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+input[type="range"].cordon-scrubber:hover::-webkit-slider-thumb {
+  transform: scale(1.08);
+}
+
+input[type="range"].cordon-scrubber:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid var(--accent-focus);
+  outline-offset: 2px;
+}
+
+input[type="range"].cordon-scrubber::-moz-range-track {
+  height: 6px;
+  background: var(--border-strong);
+  border-radius: 2px;
+}
+
+input[type="range"].cordon-scrubber::-moz-range-thumb {
+  width: 14px;
+  height: 22px;
+  border-radius: 2px;
+  border: 1.5px solid var(--bg-surface);
+  background: var(--playhead);
+}
+
+/* ReactFlow controls harmonized with Daylight & Dark Studio */
+.react-flow__controls {
+  box-shadow: none !important;
+  border: 1px solid var(--border-hair) !important;
+  border-radius: 4px !important;
+  overflow: hidden;
+}
+
+.react-flow__controls-button {
+  background: var(--bg-surface) !important;
+  border-bottom: 1px solid var(--border-hair) !important;
+  color: var(--ink-primary) !important;
+  fill: var(--ink-primary) !important;
+}
+
+.react-flow__controls-button:hover {
+  background: var(--bg-subtle) !important;
+}
+
+.react-flow__minimap {
+  background: var(--bg-surface) !important;
+  border: 1px solid var(--border-hair) !important;
+  border-radius: 3px !important;
+}
+
+.react-flow__attribution {
+  background: transparent !important;
+  color: var(--ink-muted) !important;
+  font-size: 9px !important;
+}
+
+.react-flow__attribution a {
+  color: var(--ink-muted) !important;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+@keyframes step-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes packet-halo {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--playhead) 35%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 8px transparent;
+  }
+}
+
+.step-enter {
+  animation: step-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.packet-halo {
+  animation: packet-halo 1.8s ease-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

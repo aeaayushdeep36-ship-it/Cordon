@@ -14,10 +14,9 @@ import hashlib
 import json
 import threading
 import time
-from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Callable, Literal
 
 Direction = Literal["agent->server", "server->agent"]
 # forwarded: sent on (possibly rewritten); rejected: malformed JSON-RPC;
@@ -114,16 +113,6 @@ class WireTap:
 def read_tap(path: str | Path) -> list[dict[str, Any]]:
     with Path(path).open(encoding="utf-8") as fh:
         return [json.loads(line) for line in fh if line.strip()]
-
-
-def jsonl_lines(text: str) -> list[str]:
-    """The non-empty lines of a JSONL document, split on ``\\n`` only.
-
-    ``str.splitlines()`` also breaks on U+2028, U+2029, U+0085, vertical tab and form feed, and our
-    writers keep those characters raw inside JSON strings (``ensure_ascii=False``), so a record
-    carrying one was cut in two and failed to parse.
-    """
-    return [line for line in text.split("\n") if line.strip()]
 
 
 def read_tap_live(path: str | Path) -> list[dict[str, Any]]:

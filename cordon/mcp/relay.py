@@ -15,6 +15,7 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from dataclasses import dataclass
 from subprocess import PIPE
@@ -188,14 +189,34 @@ async def run_stdio_relay(
                     await to_agent(routed.forward)
             tg.cancel_scope.cancel()
 
-        async with anyio.create_task_group() as tg:
-            tg.start_soon(pump_agent)
-            tg.start_soon(pump_server)
-
-        with anyio.move_on_after(5):
-            return await proc.wait()
-        proc.terminate()
-        return await proc.wait()
+        try:
+            async with anyio.create_task_group() as tg:
+                tg.start_soon(pump_agent)
+                tg.start_soon(pump_server)
+        finally:
+            with anyio.CancelScope(shield=True):
+                if proc.returncode is None:
+                    try:
+                        await server_in.aclose()
+                    except (anyio.ClosedResourceError, anyio.BrokenResourceError, OSError):
+                        pass
+                    with anyio.move_on_after(5):
+                        await proc.wait()
+                if proc.returncode is None:
+                    try:
+                        proc.terminate()
+                    except ProcessLookupError:
+                        pass
+                    with anyio.move_on_after(5):
+                        await proc.wait()
+                if proc.returncode is None:
+                    try:
+                        proc.kill()
+                    except ProcessLookupError:
+                        pass
+                    with anyio.move_on_after(5):
+                        await proc.wait()
+        return proc.returncode if proc.returncode is not None else -1
 
 
 def main(argv: list[str] | None = None) -> int:

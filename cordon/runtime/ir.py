@@ -25,9 +25,8 @@ from __future__ import annotations
 
 import dataclasses
 import re
-from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Literal, Mapping
 
 MAX_STEPS = 40
 MAX_MAP_ITEMS = 10
@@ -299,8 +298,9 @@ def validate_plan(plan: Plan, agent: AgentSpec, *, inputs: frozenset[str] = froz
         if tail == "item":
             if target.op != "map" or step.in_map != target.id:
                 raise PlanError(f"{step.id}: '{value.ref}' is only valid inside map {target.id}")
-        elif tail and (target.op != "extract" or tail not in {f.name for f in target.fields}):
-            raise PlanError(f"{step.id}: {head!r} has no field {tail!r}")
+        elif tail:
+            if target.op != "extract" or tail not in {f.name for f in target.fields}:
+                raise PlanError(f"{step.id}: {head!r} has no field {tail!r}")
         if target.in_map is not None and target.in_map != step.in_map:
             raise PlanError(f"{step.id}: cannot read {target.id} from outside map {target.in_map}")
 

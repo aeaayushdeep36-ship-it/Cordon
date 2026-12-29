@@ -29,11 +29,10 @@ import secrets
 import sqlite3
 import time
 import uuid
-from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 BUSY_TIMEOUT_MS = 5000
 DEFAULT_LEASE_SECONDS = 30.0

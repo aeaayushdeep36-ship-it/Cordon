@@ -1,0 +1,14 @@
+{
+  "name": "cordon",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=cordon-web",
+    "build": "npm run build --workspace=cordon-web",
+    "preview": "npm run preview --workspace=cordon-web",
+    "lint": "npm run typecheck --workspace=cordon-web"
+  }
+}

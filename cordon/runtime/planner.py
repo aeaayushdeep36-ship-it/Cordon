@@ -8,9 +8,8 @@ and provenance of its input handles. It never contains tool output.
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Mapping
 
 from cordon.runtime.ir import (
     MAX_MAP_ITEMS,

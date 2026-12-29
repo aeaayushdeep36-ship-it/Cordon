@@ -24,44 +24,10 @@ dependencies = [
 dev = [
     "pytest>=8",
     "pytest-asyncio>=0.24",
-    "ruff>=0.8",
 ]
 
 [tool.setuptools.packages.find]
 include = ["cordon*", "servers*"]
-
-[tool.ruff]
-line-length = 130
-target-version = "py312"
-extend-exclude = ["frontend", "artifacts", ".cordon_data"]
-
-[tool.ruff.lint]
-# Correctness and hygiene: pyflakes, pycodestyle, import order, bugbear, pyupgrade, simplify,
-# comprehensions, return/perf patterns, async, ruff-specific, naming, builtins shadowing.
-select = ["E", "W", "F", "I", "B", "UP", "SIM", "C4", "PIE", "RET", "PERF", "ASYNC", "RUF", "N", "A", "S"]
-ignore = [
-    "RET504",  # an assignment before return often names the thing and eases debugging
-    "RET505",  # "else after return" is clearer than the rewrite in several branches here
-    "S110",    # try/except/pass is used only in best-effort teardown, each with a comment
-    "N818",    # exception names follow the domain (BudgetBlocked, ToolBlocked), not an Error suffix
-    "RUF001", "RUF002", "RUF003",  # the project writes deliberate non-ASCII (arrows, quotes) in text
-]
-
-[tool.ruff.lint.per-file-ignores]
-# Tests assert, build throwaway servers, call subprocesses on fixed commands, and name tests after the
-# policy they pin (P-T, P-F); CLI scripts print by design.
-"tests/*" = ["S101", "S105", "S106", "S603", "S607", "N802", "E741", "PERF", "C408", "SIM115", "UP031"]  # UP031: a test asserts that % formatting of a tainted value is refused
-"scripts/*" = ["S603", "S607", "E402"]
-"cordon/scenarios/*" = ["S101"]
-"cordon/runtime/planner.py" = ["E501"]  # the tool-result shapes are prompt text; wrapping it would change what the model reads
-"cordon/bench/cases.py" = ["S101"]  # import-time sanity checks on the case table: failing loudly is the point
-"cordon/mcp/relay.py" = ["S101"]  # type narrowing after anyio.open_process
-"cordon/bench/__main__.py" = ["S607"]  # `git rev-parse HEAD`, a fixed command
-"servers/mcp_vault/__init__.py" = ["S105"]  # a fictional sandbox document, not a credential
-"servers/mcp_mail/__init__.py" = ["SIM105"]  # best-effort notification, deliberately swallowed
-
-[tool.ruff.lint.isort]
-known-first-party = ["cordon", "servers"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

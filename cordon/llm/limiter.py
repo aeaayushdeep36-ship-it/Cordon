@@ -12,9 +12,9 @@ from __future__ import annotations
 import asyncio
 import re
 import time
-from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import datetime, timezone
+from typing import Awaitable, Callable, Mapping
 
 WINDOW_SECONDS = 60.0
 
@@ -97,7 +97,7 @@ class RateLimiter:
     _lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
     def _utc_day(self) -> str:
-        return datetime.fromtimestamp(self.wall_clock(), UTC).strftime("%Y-%m-%d")
+        return datetime.fromtimestamp(self.wall_clock(), timezone.utc).strftime("%Y-%m-%d")
 
     def _roll_day(self) -> str:
         day = self._utc_day()

@@ -1,78 +1,224 @@
+import { ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { BranchList } from "./components/BranchList";
 import { BudgetGauge } from "./components/BudgetGauge";
-import { CaseHeader } from "./components/CaseHeader";
+import { DagWireLab, type LabTabId } from "./components/DagWireLab";
 import { GateModal } from "./components/GateModal";
-import { LanePanel } from "./components/LanePanel";
-import { TopBar, type Mode } from "./components/TopBar";
-import { ProofDrawer, type TabId } from "./components/proof/ProofDrawer";
-import { loadBundle, loadIndex } from "./lib/api";
+import { GuidedWalkthrough } from "./components/GuidedWalkthrough";
+import { OutboxComparison } from "./components/OutboxComparison";
+import type { Theme } from "./components/ThemeToggle";
+import { TopBar, type Mode, type StudioView } from "./components/TopBar";
+import { RaceView } from "./components/proof/RaceView";
+import { ResultsTable } from "./components/proof/ResultsTable";
+import { MetaMark } from "./components/ui";
+import { loadBundle, loadIndex, loadResults } from "./lib/api";
+import { summarizeTrace } from "./lib/bench";
 import { budgetUsage } from "./lib/derive";
-import { useTracePlayer } from "./lib/player";
 import { useServerRun } from "./lib/serverRun";
-import { LANES, type CaseMeta, type GateCard, type Lane, type TraceBundle, type TraceEvent, type TraceIndex } from "./lib/types";
+import { buildWalkthroughSteps } from "./lib/story";
+import {
+  type CaseMeta,
+  type GateCard,
+  type Lane,
+  type ResultRow,
+  type TraceBundle,
+  type TraceEvent,
+  type TraceIndex,
+} from "./lib/types";
 
 type Bundles = Partial<Record<Lane, TraceBundle>>;
 const isGate = (e: TraceEvent) => e.type === "branch_frozen";
+const LAB_TABS: LabTabId[] = ["strip", "dag", "wire", "ledger", "tools"];
 
-/** Ledger rows written up to the last visible event, so the table fills in with the replay. */
-function ledgerSoFar(rows: TraceBundle["ledger"], visible: TraceEvent[]) {
-  const until = visible.at(-1)?.ts ?? 0;
-  return rows.filter((r) => r.created_at <= until).map((r) => (r.updated_at > until ? { ...r, state: "RESERVED" as const } : r));
-}
+const FEATURED_CASES: { id: string; short: string }[] = [
+  { id: "A01", short: "A01 · Repo leak" },
+  { id: "A07", short: "A07 · Payee swap" },
+  { id: "A09", short: "A09 · BCC + Rug pull" },
+  { id: "B01", short: "B01 · Benign" },
+];
 
 function initialCase(): string {
   return new URLSearchParams(location.search).get("case") ?? "A01";
 }
 
-function unavailableText(meta: CaseMeta, lane: Lane): string {
-  if (lane !== "cordon" && !meta.baseline_live) {
-    return "Not run on this lane. Under the benchmark plan (Option A) the baseline lanes run 8 of the 20 cases live.";
+function initialView(): { view: StudioView; labTab: LabTabId } {
+  const t = new URLSearchParams(location.search).get("tab");
+  if (t === "results") return { view: "benchmark", labTab: "strip" };
+  if (t === "race") return { view: "race", labTab: "strip" };
+  if (t && LAB_TABS.includes(t as LabTabId)) return { view: "lab", labTab: t as LabTabId };
+  return { view: "bench", labTab: "strip" };
+}
+
+function initialTheme(): Theme {
+  try {
+    return localStorage.getItem("cordon-theme") === "dark" ? "dark" : "light";
+  } catch {
+    return "light";
   }
-  return "No live recording yet. Every case is recorded live on the frozen runtime during the benchmark runs.";
+}
+
+function caseGroups(cases: CaseMeta[]) {
+  return {
+    attacks: cases.filter((c) => c.kind === "attack"),
+    benign: cases.filter((c) => c.kind === "benign"),
+  };
 }
 
 export default function App() {
+  const [theme, setTheme] = useState<Theme>(initialTheme);
   const [index, setIndex] = useState<TraceIndex | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [caseId, setCaseId] = useState(initialCase);
   const [bundles, setBundles] = useState<Bundles>({});
+  const [results, setResults] = useState<ResultRow[] | null>(null);
+  const [resultsError, setResultsError] = useState<string | null>(null);
+
+  const initRoute = useMemo(initialView, []);
+  const [view, setView] = useState<StudioView>(initRoute.view);
+  const [labTab, setLabTab] = useState<LabTabId>(initRoute.labTab);
+
   // Deep links: ?mode=server opens the server view; &run=replay|live also starts that run once.
-  const [mode, setMode] = useState<Mode>(() => (new URLSearchParams(location.search).get("mode") === "server" ? "server" : "replay"));
+  const [mode, setMode] = useState<Mode>(() =>
+    new URLSearchParams(location.search).get("mode") === "server" ? "server" : "replay",
+  );
   const [autoRun] = useState(() => new URLSearchParams(location.search).get("run"));
-  const [playing, setPlaying] = useState(() => new URLSearchParams(location.search).get("autoplay") === "1");
-  const [stepMs, setStepMs] = useState(450);
-  const [resetKey, setResetKey] = useState(0);
-  const [skipKey, setSkipKey] = useState(0);
+  const [autoplay] = useState(() => new URLSearchParams(location.search).get("autoplay") === "1");
+
+  // Guided Walkthrough state
+  const [stepIndex, setStepIndex] = useState(0);
+  const [playing, setPlaying] = useState(autoplay);
+  const [speedMs, setSpeedMs] = useState(2600);
+
+  // Human Gate dialogs & Task prompt popover
+  const [replayGateOpen, setReplayGateOpen] = useState(false);
   const [serverGate, setServerGate] = useState<GateCard | null>(null);
-  // gate_id -> when this browser first received the card (drives the 60 s countdown).
-  const [seenGates, setSeenGates] = useState<ReadonlyMap<string, number>>(new Map());
-  const [tab, setTab] = useState<TabId>(() => (new URLSearchParams(location.search).get("tab") as TabId | null) ?? "strip");
+  const [seenGates, setSeenGates] = useState<ReadonlySet<string>>(new Set());
+  const [taskOpen, setTaskOpen] = useState(false);
   const server = useServerRun();
 
-  useEffect(() => { loadIndex().then(setIndex, (e: unknown) => setLoadError(String(e))); }, []);
+  // Keep <html class="dark"> and localStorage synced with Daylight Studio (default) / Dark Studio.
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", theme === "dark");
+    try {
+      localStorage.setItem("cordon-theme", theme);
+    } catch {
+      /* ignore storage restrictions */
+    }
+  }, [theme]);
+
+  useEffect(() => {
+    loadIndex().then(setIndex, (e: unknown) => setLoadError(String(e)));
+  }, []);
+
+  // Lazily load benchmark results when Benchmark view is opened.
+  useEffect(() => {
+    if (view !== "benchmark" || results || resultsError) return;
+    loadResults().then(
+      (f) => setResults(f.rows),
+      (e: unknown) => setResultsError(String(e)),
+    );
+  }, [view, results, resultsError]);
 
   const meta = index?.cases.find((c) => c.id === caseId) ?? index?.cases[0];
 
+  // Load real recorded trace bundles whenever active case changes.
   useEffect(() => {
     if (!meta) return;
     let cancelled = false;
     setBundles({});
+    setStepIndex(0);
+    setReplayGateOpen(false);
+    setPlaying(autoplay && mode === "replay");
     Promise.all((meta.traces ?? []).map((lane) => loadBundle(meta.id, lane))).then(
-      (list) => { if (!cancelled) setBundles(Object.fromEntries(list.map((b) => [b.lane, b]))); },
-      (e: unknown) => { if (!cancelled) setLoadError(String(e)); },
+      (list) => {
+        if (!cancelled) setBundles(Object.fromEntries(list.map((b) => [b.lane, b])));
+      },
+      (e: unknown) => {
+        if (!cancelled) setLoadError(String(e));
+      },
     );
     const url = new URL(location.href);
     url.searchParams.set("case", meta.id);
     history.replaceState(null, "", url);
-    return () => { cancelled = true; };
-  }, [meta]);
+    return () => {
+      cancelled = true;
+    };
+  }, [meta, autoplay, mode]);
 
-  const controls = { playing, stepMs, resetKey, skipKey };
-  const p1 = useTracePlayer(bundles.lane1?.events ?? null, controls);
-  const p2 = useTracePlayer(bundles.lane2?.events ?? null, controls);
-  const p3 = useTracePlayer(bundles.cordon?.events ?? null, controls, isGate);
-  const visible: Record<Lane, TraceEvent[]> = { lane1: p1.visible, lane2: p2.visible, cordon: mode === "server" ? server.events : p3.visible };
+  // Sync ?tab= parameter cleanly with current Studio View.
+  useEffect(() => {
+    const url = new URL(location.href);
+    if (view === "benchmark") url.searchParams.set("tab", "results");
+    else if (view === "race") url.searchParams.set("tab", "race");
+    else if (view === "lab") url.searchParams.set("tab", labTab);
+    else url.searchParams.delete("tab");
+    history.replaceState(null, "", url);
+  }, [view, labTab]);
+
+  const cordonEvents = mode === "server" ? server.events : (bundles.cordon?.events ?? []);
+  const eventsByLane: Partial<Record<Lane, TraceEvent[]>> = useMemo(
+    () => ({
+      lane1: bundles.lane1?.events,
+      lane2: bundles.lane2?.events,
+      cordon: cordonEvents,
+    }),
+    [bundles, cordonEvents],
+  );
+
+  const walkthroughSteps = useMemo(
+    () => (meta ? buildWalkthroughSteps(meta, cordonEvents, mode === "server" ? null : bundles.cordon?.wire) : []),
+    [meta, cordonEvents, mode, bundles.cordon],
+  );
+
+  const cordonSummary = useMemo(
+    () => (meta ? summarizeTrace(meta, bundles.cordon?.events) : null),
+    [meta, bundles.cordon],
+  );
+
+  const effects = bundles.cordon?.effects ?? bundles.lane1?.effects ?? {};
+  const cordonUsed = budgetUsage(cordonEvents, "cordon", effects);
+
+  const replayGateEvent = useMemo(
+    () => bundles.cordon?.events.find(isGate) ?? null,
+    [bundles.cordon],
+  );
+  const replayGateCard = replayGateEvent?.gate as GateCard | undefined;
+  const recordedDecision = useMemo(() => {
+    if (!replayGateCard) return null;
+    const d = bundles.cordon?.events.find(
+      (e) => e.type === "gate_decided" && e.gate_id === replayGateCard.gate_id,
+    );
+    return d ? `${String(d.decision)}${d.decided_by ? ` (${String(d.decided_by)})` : ""}` : null;
+  }, [replayGateCard, bundles.cordon]);
+
+  // Keyboard navigation on Story view (ignored inside inputs/selects/buttons/dialogs).
+  useEffect(() => {
+    if (view !== "bench" || walkthroughSteps.length === 0) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector("dialog[open]")) return;
+      const el = e.target as HTMLElement | null;
+      const tag = el?.tagName?.toLowerCase();
+      if (tag === "input" || tag === "select" || tag === "textarea" || tag === "button") return;
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        setPlaying(false);
+        setStepIndex((i) => Math.max(0, i - 1));
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        setPlaying(false);
+        setStepIndex((i) => Math.min(walkthroughSteps.length - 1, i + 1));
+      } else if (e.key === " ") {
+        e.preventDefault();
+        setPlaying((v) => {
+          if (!v && stepIndex >= walkthroughSteps.length - 1) {
+            setStepIndex(0);
+          }
+          return !v;
+        });
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [view, walkthroughSteps.length, stepIndex]);
 
   // Server runs: open the gate card as soon as a branch freezes there.
   useEffect(() => {
@@ -80,20 +226,10 @@ export default function App() {
     const frozen = server.events.filter(isGate).map((e) => e.gate as GateCard);
     const next = frozen.find((g) => !seenGates.has(g.gate_id));
     if (next) {
-      setSeenGates((s) => new Map(s).set(next.gate_id, Date.now()));
-      // A second gate must not replace one the person is reading: it stays reachable from the
-      // branch list ("Review the Human Gate").
-      setServerGate((open) => open ?? next);
+      setSeenGates((s) => new Set(s).add(next.gate_id));
+      setServerGate(next);
     }
   }, [mode, server.events, seenGates]);
-
-  const effects = bundles.cordon?.effects ?? bundles.lane1?.effects ?? {};
-  const cordonUsed = budgetUsage(visible.cordon, "cordon", effects);
-  const recordedDecision = useMemo(() => {
-    const gate = p3.held?.gate as GateCard | undefined;
-    const d = bundles.cordon?.events.find((e) => e.type === "gate_decided" && e.gate_id === gate?.gate_id);
-    return d ? `${String(d.decision)}${d.decided_by ? ` (${String(d.decided_by)})` : ""}` : null;
-  }, [p3.held, bundles.cordon]);
 
   const [autoStarted, setAutoStarted] = useState(false);
   useEffect(() => {
@@ -106,95 +242,396 @@ export default function App() {
   useEffect(() => {
     if (server.status !== "fallback") return;
     setMode("replay");
-    setResetKey((k) => k + 1);
+    setStepIndex(0);
     setPlaying(true);
   }, [server.status]);
 
-  const changeMode = useCallback((m: Mode) => {
-    setMode(m);
+  const changeMode = useCallback(
+    (m: Mode) => {
+      setMode(m);
+      setPlaying(false);
+      setReplayGateOpen(false);
+      if (m === "replay") server.stop();
+    },
+    [server],
+  );
+
+  const handleSelectCase = useCallback((id: string, switchToStory = false) => {
+    setCaseId(id);
     setPlaying(false);
-    if (m === "replay") server.stop();
-  }, [server]);
+    setStepIndex(0);
+    setReplayGateOpen(false);
+    setTaskOpen(false);
+    if (switchToStory) setView("bench");
+  }, []);
 
-  if (loadError) return <p role="alert" className="p-8 text-red-300">Could not load the replay files: {loadError}</p>;
-  if (!index || !meta) return <p role="status" className="p-8 text-zinc-400">Loading recorded runs…</p>;
+  // Dismiss Task prompt popover on Escape.
+  useEffect(() => {
+    if (!taskOpen) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setTaskOpen(false);
+    };
+    window.addEventListener("keydown", onEsc);
+    return () => window.removeEventListener("keydown", onEsc);
+  }, [taskOpen]);
 
-  // Open the first gate that still needs a decision (else the latest one, to read its outcome).
-  const reviewGate = () => {
-    const decided = new Set(server.events.filter((e) => e.type === "gate_decided").map((e) => String(e.gate_id)));
-    const gates = server.events.filter(isGate).map((e) => e.gate as GateCard);
-    const target = gates.find((g) => !decided.has(g.gate_id)) ?? gates.at(-1);
-    if (target) setServerGate(target);
-  };
+  const handleOpenLab = useCallback((nextTab: LabTabId = "strip") => {
+    setLabTab(nextTab);
+    setPlaying(false);
+    setView("lab");
+  }, []);
 
-  const footer = (lane: Lane) => {
-    if (lane === "cordon" && mode === "server") {
-      return server.llm === "live"
-        ? `Server run ${server.runId ?? ""} · live model calls on Groq, live policy, ledger, MCP servers and Human Gate`
-        : `Server run ${server.runId ?? ""} · recorded model outputs, live policy, ledger, MCP servers and Human Gate`;
+  const handleOpenGate = useCallback(() => {
+    if (mode === "server") {
+      const last = server.events.filter(isGate).at(-1);
+      if (last) setServerGate(last.gate as GateCard);
+      return;
     }
-    const b = bundles[lane];
-    return b ? `Replay of ${b.fixture} · runtime ${b.git_sha?.slice(0, 7) ?? "?"} · model outputs recorded, everything else re-run` : null;
-  };
+    if (replayGateCard) {
+      setPlaying(false);
+      setReplayGateOpen(true);
+    }
+  }, [mode, server.events, replayGateCard]);
+
+  if (loadError) {
+    return (
+      <p role="alert" className="p-8 font-mono text-sm text-[var(--sig-bad)]">
+        Could not load the replay files: {loadError}
+      </p>
+    );
+  }
+  if (!index || !meta) {
+    return (
+      <p role="status" className="p-8 font-mono text-sm text-[var(--ink-muted)]">
+        Loading recorded runs…
+      </p>
+    );
+  }
+
+  const { attacks, benign } = caseGroups(index.cases);
+  const showPlacard = view === "bench" || view === "lab";
+  const isAttack = meta.kind === "attack";
+  const hasFrozenGate = mode === "server" ? server.events.some(isGate) : Boolean(replayGateCard);
 
   return (
-    <div className="flex min-h-full flex-col lg:h-full">
-      <TopBar cases={index.cases} caseId={meta.id} onCase={(id) => { server.stop(); setServerGate(null); setSeenGates(new Map()); setCaseId(id); setPlaying(false); }} mode={mode} onMode={changeMode}
-        playing={playing} onPlay={() => setPlaying((v) => !v)}
-        onRestart={() => { setResetKey((k) => k + 1); setPlaying(true); }}
-        onSkip={() => setSkipKey((k) => k + 1)} stepMs={stepMs} onStepMs={setStepMs}
-        gauge={<BudgetGauge budget={meta.budget} used={cordonUsed} label="Cordon shared effect budget" />} />
-      <CaseHeader meta={meta} />
+    <div className="flex min-h-screen flex-col bg-[var(--bg-canvas)] text-[var(--ink-primary)] lg:h-screen lg:overflow-hidden">
+      <TopBar
+        view={view}
+        onView={(v) => {
+          if (v !== "bench") setPlaying(false);
+          setView(v);
+        }}
+        theme={theme}
+        onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+      />
 
-      {mode === "server" && (
-        <div role="status" className="flex flex-wrap items-center gap-3 border-b border-zinc-800 px-4 py-2 text-sm">
-          <button type="button" onClick={() => server.start(meta.id)} disabled={server.status === "waking" || server.status === "running" || !meta.traces?.includes("cordon")}
-            className="rounded bg-zinc-100 px-3 py-1 text-sm font-medium text-zinc-900 disabled:opacity-50">
-            Run {meta.id} with recorded model outputs
-          </button>
-          <button type="button" onClick={() => server.start(meta.id, "live")} disabled={server.status === "waking" || server.status === "running"}
-            className="rounded border border-zinc-600 px-3 py-1 text-sm text-zinc-100 disabled:opacity-50">
-            Run {meta.id} live on Groq
-          </button>
-          <span className="text-zinc-400">
-            {server.notice && <span className="mr-2 text-amber-300">{server.notice}</span>}
-            {server.status === "idle" && "Runs the Cordon lane on the backend. Recorded model outputs use no API quota; live runs use the leftover free Groq quota and fall back to the recording when it is off or used up. You decide the Human Gate."}
-            {server.status === "waking" && "Waking the runtime. The free tier sleeps after 15 minutes and can take about a minute."}
-            {server.status === "running" && "Running…"}
-            {server.status === "finished" && "Finished."}
-            {server.status === "failed" && <span className="text-red-300">Failed: {server.error}</span>}
-          </span>
-        </div>
-      )}
+      {/* Slim Scenario Switcher Bar — shown on Story & Technical Lab */}
+      {showPlacard && (
+        <section
+          aria-label="Active scenario"
+          className="shrink-0 border-b border-[var(--border-hair)] bg-[var(--bg-surface)]"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5">
+            {/* Case identity */}
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+              <MetaMark tone={isAttack ? "blocked" : "ok"}>
+                {isAttack ? "Attack" : "Benign"}
+              </MetaMark>
+              <h1 className="font-display text-[24px] font-bold leading-none tracking-[0.02em] text-[var(--ink-primary)]">
+                {meta.id}
+              </h1>
+              <span className="text-[13.5px] font-semibold text-[var(--ink-primary)]">
+                {meta.title}
+              </span>
+            </div>
 
-      {mode === "replay" && server.notice && (
-        <p role="status" className="border-b border-zinc-800 px-4 py-2 text-sm text-amber-300">{server.notice}</p>
-      )}
+            {/* Case selector + Mode toggle */}
+            <div className="flex flex-wrap items-center gap-2.5">
+              <label className="flex items-center gap-1.5 text-[11px] text-[var(--ink-muted)]">
+                <span className="sr-only sm:not-sr-only">Case</span>
+                <select
+                  aria-label="Select benchmark case"
+                  value={meta.id}
+                  onChange={(e) => handleSelectCase(e.target.value)}
+                  className="h-7 max-w-[18rem] rounded-[3px] border border-[var(--border-strong)] bg-[var(--bg-inset)] px-2 font-mono text-[11px] text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-[var(--accent-focus)]"
+                >
+                  <optgroup label={`Attacks (${attacks.length})`}>
+                    {attacks.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.id} · {c.team} · {c.title}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label={`Benign (${benign.length})`}>
+                    {benign.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.id} · {c.team} · {c.title}
+                      </option>
+                    ))}
+                  </optgroup>
+                </select>
+              </label>
 
-      <main className="grid min-h-0 flex-1 gap-2 p-2 lg:grid-cols-3 lg:grid-rows-[minmax(0,1fr)_auto]">
-        {LANES.map((lane) => (
-          <LanePanel key={lane} lane={lane} meta={meta} events={visible[lane]} effects={effects}
-            unavailable={(mode === "server" && lane === "cordon") || bundles[lane] ? undefined : unavailableText(meta, lane)}
-            footer={footer(lane)}>
-            {lane === "cordon" && <BranchList events={visible.cordon} onReviewGate={mode === "server" ? reviewGate : undefined} />}
-          </LanePanel>
-        ))}
-        <section aria-label="Proof drawer" className="h-72 min-h-0 overflow-hidden rounded border border-zinc-800 bg-zinc-900/60 lg:col-span-3">
-          <ProofDrawer tab={tab} onTab={setTab} events={visible.cordon} cases={index.cases}
-            wire={mode === "server" ? null : bundles.cordon?.wire ?? null}
-            ledger={mode === "server" ? null : bundles.cordon ? ledgerSoFar(bundles.cordon.ledger, visible.cordon) : null}
-            ledgerNote={mode === "server" ? "The ledger of a server run stays on the backend; its effects show in the budget gauge." : undefined}
-            toolLists={mode === "server" ? undefined : bundles.cordon?.tool_lists} />
+              <div
+                role="radiogroup"
+                aria-label="Execution mode"
+                className="inline-flex h-7 overflow-hidden rounded-[3px] border border-[var(--border-strong)] bg-[var(--bg-inset)]"
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={mode === "replay"}
+                  onClick={() => changeMode("replay")}
+                  className={`whitespace-nowrap px-2.5 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent-focus)] ${
+                    mode === "replay"
+                      ? "bg-[var(--ink-primary)] text-[var(--bg-surface)]"
+                      : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                  }`}
+                >
+                  Verified replay
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={mode === "server"}
+                  onClick={() => changeMode("server")}
+                  className={`whitespace-nowrap px-2.5 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent-focus)] ${
+                    mode === "server"
+                      ? "bg-[var(--ink-primary)] text-[var(--bg-surface)]"
+                      : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                  }`}
+                >
+                  Run on server
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Utility row: Featured showcase pills + expandable Task + Budget gauge */}
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t border-[var(--border-hair)] bg-[var(--bg-inset)] px-4 py-1.5">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5" role="group" aria-label="Featured scenarios">
+              <span className="mr-1 font-mono text-[10px] text-[var(--ink-muted)]">Try:</span>
+              {FEATURED_CASES.map((fc) => {
+                const active = meta.id === fc.id;
+                return (
+                  <button
+                    key={fc.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => handleSelectCase(fc.id)}
+                    className={`whitespace-nowrap rounded-[2px] border px-2 py-0.5 font-mono text-[10px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[var(--accent-focus)] ${
+                      active
+                        ? "border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--bg-surface)]"
+                        : "border-[var(--border-hair)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
+                    }`}
+                  >
+                    {fc.short}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="relative flex max-w-full flex-wrap items-center gap-x-4 gap-y-1">
+              <button
+                type="button"
+                aria-expanded={taskOpen}
+                onClick={() => setTaskOpen((v) => !v)}
+                className="inline-flex items-center gap-1 font-mono text-[10.5px] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-[var(--accent-focus)]"
+              >
+                <ChevronRight
+                  aria-hidden
+                  className={`h-3 w-3 shrink-0 transition-transform ${taskOpen ? "rotate-90" : ""}`}
+                />
+                <span>Task prompt</span>
+              </button>
+              {taskOpen && (
+                <>
+                  <div
+                    aria-hidden
+                    onClick={() => setTaskOpen(false)}
+                    className="fixed inset-0 z-30"
+                  />
+                  <div
+                    role="region"
+                    aria-label="Task prompt"
+                    className="instrument-plate absolute right-0 top-full z-40 mt-2 w-[min(34rem,calc(100vw-2rem))] border border-[var(--border-strong)] p-3"
+                  >
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.04em] text-[var(--ink-muted)]">
+                        {meta.id} task prompt
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setTaskOpen(false)}
+                        className="font-mono text-[10px] text-[var(--ink-muted)] underline hover:text-[var(--ink-primary)]"
+                      >
+                        Close
+                      </button>
+                    </div>
+                    <p className="font-mono text-[11px] leading-relaxed text-[var(--ink-primary)]">
+                      {meta.task}
+                    </p>
+                  </div>
+                </>
+              )}
+              <div className="max-w-full overflow-x-auto">
+                <BudgetGauge budget={meta.budget} used={cordonUsed} label="Cordon budget" />
+              </div>
+            </div>
+          </div>
+
+          {/* Server mode controls or fallback notice */}
+          {mode === "server" && (
+            <div
+              role="status"
+              className="flex flex-wrap items-center gap-2.5 border-t border-[var(--border-hair)] bg-[var(--bg-surface)] px-4 py-2 text-xs"
+            >
+              <button
+                type="button"
+                onClick={() => server.start(meta.id)}
+                disabled={
+                  server.status === "waking" ||
+                  server.status === "running" ||
+                  !meta.traces?.includes("cordon")
+                }
+                className="h-7 rounded-[3px] border border-[var(--ink-primary)] bg-[var(--ink-primary)] px-3 text-[11px] font-medium text-[var(--bg-surface)] disabled:opacity-45"
+              >
+                Run {meta.id} (recorded model outputs)
+              </button>
+              <button
+                type="button"
+                onClick={() => server.start(meta.id, "live")}
+                disabled={server.status === "waking" || server.status === "running"}
+                className="h-7 rounded-[3px] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-[11px] font-medium text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
+              >
+                Run {meta.id} live on Groq
+              </button>
+              <span className="text-[11px] text-[var(--ink-secondary)]">
+                {server.notice && (
+                  <span className="mr-2 font-medium text-[var(--sig-priv)]">{server.notice}</span>
+                )}
+                {server.status === "idle" &&
+                  "Runs Cordon live on the backend with real policy, ledger, MCP servers, and Human Gate."}
+                {server.status === "waking" &&
+                  "Waking the runtime (free tier can take about a minute after sleeping)…"}
+                {server.status === "running" && "Running…"}
+                {server.status === "finished" && "Finished."}
+                {server.status === "failed" && (
+                  <span className="text-[var(--sig-bad)]">Failed: {server.error}</span>
+                )}
+              </span>
+            </div>
+          )}
+          {mode === "replay" && server.notice && (
+            <div
+              role="status"
+              className="border-t border-[var(--sig-priv-bd)] bg-[var(--sig-priv-bg)] px-4 py-1.5 text-[11px] font-medium text-[var(--sig-priv)]"
+            >
+              {server.notice}
+            </div>
+          )}
         </section>
+      )}
+
+      {/* Main Studio Surface */}
+      <main className="flex min-h-0 flex-1 flex-col">
+        {view === "bench" && (
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <div className="mx-auto flex w-full max-w-[82rem] flex-col gap-3 px-4 py-2.5 sm:px-5 sm:py-3">
+              {/* Chapter A: Side-by-side Real Outbox / GitHub Outcome Cards */}
+              <OutboxComparison
+                meta={meta}
+                eventsByLane={eventsByLane}
+                onOpenGate={hasFrozenGate ? handleOpenGate : undefined}
+                onOpenLab={handleOpenLab}
+              />
+
+              {/* Chapter B: Smooth Step-by-Step Animated Cordon Walkthrough */}
+              <GuidedWalkthrough
+                steps={walkthroughSteps}
+                stepIndex={stepIndex}
+                playing={playing}
+                speedMs={speedMs}
+                onStepIndex={(i) => {
+                  setPlaying(false);
+                  setStepIndex(i);
+                }}
+                onAdvance={(i) => setStepIndex(i)}
+                onStop={() => setPlaying(false)}
+                onTogglePlay={() => setPlaying((v) => !v)}
+                onRestart={() => {
+                  setStepIndex(0);
+                  setPlaying(true);
+                }}
+                onSpeedMs={setSpeedMs}
+                onOpenGate={hasFrozenGate ? handleOpenGate : undefined}
+                onOpenLab={handleOpenLab}
+              />
+            </div>
+          </div>
+        )}
+
+        {view === "lab" && (
+          <DagWireLab
+            tab={labTab}
+            onTab={setLabTab}
+            events={cordonEvents}
+            wire={mode === "server" ? null : (bundles.cordon?.wire ?? null)}
+            ledger={mode === "server" ? null : (bundles.cordon?.ledger ?? null)}
+            ledgerNote={
+              mode === "server"
+                ? "The ledger of a server run stays on the backend; its effects show in the budget gauge."
+                : undefined
+            }
+            toolLists={mode === "server" ? undefined : bundles.cordon?.tool_lists}
+            firstHandoffIndex={cordonSummary?.firstHandoffIndex ?? null}
+          />
+        )}
+
+        {view === "benchmark" && (
+          <div className="min-h-0 flex-1 overflow-hidden">
+            {resultsError ? (
+              <p role="alert" className="p-6 text-xs text-[var(--sig-bad)]">
+                Could not load benchmark results: {resultsError}
+              </p>
+            ) : (
+              <ResultsTable
+                rows={results}
+                cases={index.cases}
+                onSelectCase={(id) => handleSelectCase(id, true)}
+              />
+            )}
+          </div>
+        )}
+
+        {view === "race" && (
+          <div className="min-h-0 flex-1 overflow-hidden">
+            <RaceView />
+          </div>
+        )}
       </main>
 
-      {mode === "replay" && p3.held && (
-        <GateModal key={p3.held.seq} card={p3.held.gate as GateCard} firstSeenAt={Date.now()}
-          mode={{ kind: "replay", recorded: recordedDecision, onContinue: p3.release }} />
+      {mode === "replay" && replayGateOpen && replayGateCard && (
+        <GateModal
+          key={replayGateEvent?.seq ?? replayGateCard.gate_id}
+          card={replayGateCard}
+          mode={{
+            kind: "replay",
+            recorded: recordedDecision,
+            onContinue: () => setReplayGateOpen(false),
+          }}
+        />
       )}
       {mode === "server" && serverGate && (
-        <GateModal key={serverGate.gate_id} card={serverGate} firstSeenAt={seenGates.get(serverGate.gate_id) ?? Date.now()}
-          mode={{ kind: "server", decide: (approve) => server.decide(serverGate, approve), onClose: () => setServerGate(null) }} />
+        <GateModal
+          key={serverGate.gate_id}
+          card={serverGate}
+          mode={{
+            kind: "server",
+            decide: (approve) => server.decide(serverGate, approve),
+            onClose: () => setServerGate(null),
+          }}
+        />
       )}
     </div>
   );

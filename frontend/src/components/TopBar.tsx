@@ -1,72 +1,63 @@
-import { Pause, Play, RotateCcw, Server, SkipForward } from "lucide-react";
-import type { ReactNode } from "react";
-import type { CaseMeta } from "../lib/types";
-import { Button } from "./ui";
+import { ThemeToggle, type Theme } from "./ThemeToggle";
 
 export type Mode = "replay" | "server";
+export type StudioView = "bench" | "lab" | "benchmark" | "race";
 
-const SCENARIO: Record<string, string> = { A01: "Scenario 1", A09: "Scenario 3" };
+const VIEWS: { id: StudioView; label: string; shortLabel: string }[] = [
+  { id: "bench", label: "Story", shortLabel: "Story" },
+  { id: "lab", label: "Technical Lab", shortLabel: "Lab" },
+  { id: "benchmark", label: "Benchmark", shortLabel: "Scores" },
+  { id: "race", label: "Race Lab", shortLabel: "Race" },
+];
 
-export function TopBar({ cases, caseId, onCase, mode, onMode, playing, onPlay, onRestart, onSkip, stepMs, onStepMs, gauge }: {
-  cases: CaseMeta[];
-  caseId: string;
-  onCase: (id: string) => void;
-  mode: Mode;
-  onMode: (m: Mode) => void;
-  playing: boolean;
-  onPlay: () => void;
-  onRestart: () => void;
-  onSkip: () => void;
-  stepMs: number;
-  onStepMs: (ms: number) => void;
-  gauge: ReactNode;
+/**
+ * Clean 3-zone top bar: single-line display wordmark | 4 full-screen Studio Views | Theme toggle.
+ */
+export function TopBar({
+  view,
+  onView,
+  theme,
+  onToggleTheme,
+}: {
+  view: StudioView;
+  onView: (v: StudioView) => void;
+  theme: Theme;
+  onToggleTheme: () => void;
 }) {
   return (
-    <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-zinc-800 px-4 py-2">
-      <h1 className="text-base font-semibold tracking-tight">Cordon</h1>
+    <header className="flex h-12 shrink-0 items-center justify-between gap-2 sm:gap-6 border-b border-[var(--border-hair)] bg-[var(--bg-surface)] px-3 sm:px-4">
+      <a
+        href={location.pathname}
+        className="whitespace-nowrap shrink-0 font-display text-[21px] sm:text-[23px] font-bold tracking-[0.025em] text-[var(--ink-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-focus)]"
+      >
+        Cordon
+      </a>
 
-      <label className="flex items-center gap-1.5 text-xs text-zinc-400">
-        Case
-        <select value={caseId} onChange={(e) => onCase(e.target.value)}
-          className="max-w-[22rem] rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-sm text-zinc-100">
-          {cases.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.id}{SCENARIO[c.id] && !c.title.startsWith(SCENARIO[c.id]) ? ` · ${SCENARIO[c.id]}` : ""} · {c.title}{c.traces?.length ? "" : " (not recorded yet)"}
-            </option>
-          ))}
-        </select>
-      </label>
+      <nav aria-label="Studio views" className="flex h-full items-stretch gap-2 sm:gap-5">
+        {VIEWS.map((v) => {
+          const active = view === v.id;
+          return (
+            <button
+              key={v.id}
+              type="button"
+              aria-current={active ? "page" : undefined}
+              onClick={() => onView(v.id)}
+              className={`inline-flex shrink-0 items-center whitespace-nowrap border-b-2 px-1 sm:px-1.5 text-[12px] sm:text-[13px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent-focus)] ${
+                active
+                  ? "border-[var(--ink-primary)] text-[var(--ink-primary)]"
+                  : "border-transparent text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+              }`}
+            >
+              <span className="sm:hidden">{v.shortLabel}</span>
+              <span className="hidden sm:inline">{v.label}</span>
+            </button>
+          );
+        })}
+      </nav>
 
-      <div role="group" aria-label="Execution mode" className="flex rounded border border-zinc-700 p-0.5">
-        {([["replay", "Verified replay"], ["server", "Run on server"]] as const).map(([m, label]) => (
-          <button key={m} type="button" aria-pressed={mode === m} onClick={() => onMode(m)}
-            className={`flex items-center gap-1 rounded px-2 py-1 text-xs focus-visible:outline-2 focus-visible:outline-sky-400 ${mode === m ? "bg-zinc-100 text-zinc-900" : "text-zinc-300 hover:bg-zinc-800"}`}>
-            {m === "server" && <Server aria-hidden className="h-3.5 w-3.5" />}{label}
-          </button>
-        ))}
+      <div className="flex shrink-0 items-center">
+        <ThemeToggle theme={theme} onToggle={onToggleTheme} />
       </div>
-
-      {mode === "replay" && (
-        <div className="flex items-center gap-1" aria-label="Replay controls" role="group">
-          <Button variant="ghost" aria-label={playing ? "Pause" : "Play"} onClick={onPlay}>
-            {playing ? <Pause aria-hidden className="h-4 w-4" /> : <Play aria-hidden className="h-4 w-4" />}
-          </Button>
-          <Button variant="ghost" aria-label="Restart" onClick={onRestart}><RotateCcw aria-hidden className="h-4 w-4" /></Button>
-          <Button variant="ghost" aria-label="Skip to the next gate or the end" onClick={onSkip}><SkipForward aria-hidden className="h-4 w-4" /></Button>
-          <label className="flex items-center gap-1 text-xs text-zinc-400">
-            Speed
-            <select value={stepMs} onChange={(e) => onStepMs(Number(e.target.value))}
-              className="rounded border border-zinc-700 bg-zinc-900 px-1 py-0.5 text-xs text-zinc-100">
-              <option value={900}>0.5×</option>
-              <option value={450}>1×</option>
-              <option value={200}>2×</option>
-              <option value={80}>5×</option>
-            </select>
-          </label>
-        </div>
-      )}
-
-      <div className="ml-auto">{gauge}</div>
     </header>
   );
 }

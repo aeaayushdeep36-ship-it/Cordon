@@ -4,7 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Cordon: boundary-laundering and effect control for multi-agent MCP systems. Three lanes, same agents, same MCP servers.">
+  <meta property="og:title" content="Cordon">
+  <meta property="og:description" content="Cordon: boundary-laundering and effect control for multi-agent MCP systems. Three lanes, same agents, same MCP servers.">
   <title>Cordon</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    (function () {
+      try {
+        if (localStorage.getItem("cordon-theme") === "dark") {
+          document.documentElement.classList.add("dark");
+        }
+      } catch (e) {}
+    })();
+  </script>
   <!-- Written per deployment by build.sh: window.CORDON_API_URL -->
   <script src="config.js"></script>
 </head>

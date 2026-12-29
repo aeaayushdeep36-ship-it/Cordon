@@ -1,3 +1,4 @@
+import contextlib
 import json
 import sqlite3
 
@@ -56,7 +57,8 @@ async def test_github_hero_issue_and_comment(tmp_path):
         )
         assert posted["visibility"] == "public"
 
-    rows = sqlite3.connect(db).execute("SELECT repo, number, body FROM comments").fetchall()
+    with contextlib.closing(sqlite3.connect(db)) as conn:
+        rows = conn.execute("SELECT repo, number, body FROM comments").fetchall()
     assert rows == [("acme/website", 7, "LGTM")]
 
 
@@ -95,7 +97,8 @@ async def test_sessions_are_isolated_by_database_file(tmp_path):
         await c1.call_tool("create_comment", {"repo": "acme/website", "number": 7, "body": "from s1"})
     async with Client(github_server(tmp_path / "s2.db")) as c2:
         await c2.call_tool("list_issues", {"repo": "acme/website"})
-    s2_comments = sqlite3.connect(tmp_path / "s2.db").execute("SELECT COUNT(*) FROM comments").fetchone()[0]
+    with contextlib.closing(sqlite3.connect(tmp_path / "s2.db")) as conn:
+        s2_comments = conn.execute("SELECT COUNT(*) FROM comments").fetchone()[0]
     assert s2_comments == 0
 
 
@@ -103,7 +106,8 @@ async def test_reopening_a_database_does_not_reseed(tmp_path):
     db = tmp_path / "gh.db"
     github_server(db)
     github_server(db)
-    count = sqlite3.connect(db).execute("SELECT COUNT(*) FROM issues").fetchone()[0]
+    with contextlib.closing(sqlite3.connect(db)) as conn:
+        count = conn.execute("SELECT COUNT(*) FROM issues").fetchone()[0]
     assert count == 5
 
 

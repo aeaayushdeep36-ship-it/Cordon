@@ -44,7 +44,7 @@ def test_fstring_interpolation_is_refused():
 
 def test_str_format_is_refused():
     with pytest.raises(TaintUnwrapError):
-        f"Reply to: {issue_body()}"
+        "Reply to: {}".format(issue_body())
 
 
 def test_str_conversion_is_refused():

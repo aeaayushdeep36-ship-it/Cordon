@@ -117,5 +117,5 @@ export function useServerRun(): ServerRun {
     }
   }, [runId]);
 
-  return { status, error, events, runId, llm, notice, start, stop: () => { stop(); setStatus("idle"); setEvents([]); setRunId(null); setError(null); }, decide };
+  return { status, error, events, runId, llm, notice, start, stop: () => { stop(); setStatus("idle"); }, decide };
 }

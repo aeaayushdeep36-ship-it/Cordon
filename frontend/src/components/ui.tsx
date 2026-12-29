@@ -1,57 +1,141 @@
 import type { ComponentProps, ReactNode } from "react";
 import type { Tone } from "../lib/derive";
 
-// Spec colours: emerald = TRUSTED, amber = PRIVATE, crimson = UNTRUSTED / FROZEN.
-// Colour is never the only signal: every chip and row also carries text.
+// ISA-101 semantic signal inks backed by CSS custom properties so Daylight Schematic
+// and Control Room Dark stay calibrated. Color is never the sole signal.
 export const toneText: Record<Tone, string> = {
-  neutral: "text-zinc-300",
-  trusted: "text-emerald-300",
-  private: "text-amber-300",
-  untrusted: "text-red-300",
-  blocked: "text-red-300",
-  frozen: "text-sky-300",
-  ok: "text-emerald-300",
+  neutral: "text-[var(--ink-secondary)]",
+  trusted: "text-[var(--sig-ok)]",
+  private: "text-[var(--sig-priv)]",
+  untrusted: "text-[var(--sig-bad)]",
+  blocked: "text-[var(--sig-bad)]",
+  frozen: "text-[var(--sig-gate)]",
+  ok: "text-[var(--sig-ok)]",
 };
 
 export const toneBorder: Record<Tone, string> = {
-  neutral: "border-zinc-700",
-  trusted: "border-emerald-500/40",
-  private: "border-amber-500/40",
-  untrusted: "border-red-500/40",
-  blocked: "border-red-500/60",
-  frozen: "border-sky-400/60",
-  ok: "border-emerald-500/60",
+  neutral: "border-[var(--border-hair)]",
+  trusted: "border-[var(--sig-ok-bd)]",
+  private: "border-[var(--sig-priv-bd)]",
+  untrusted: "border-[var(--sig-bad-bd)]",
+  blocked: "border-[var(--sig-bad-bd)]",
+  frozen: "border-[var(--sig-gate-bd)]",
+  ok: "border-[var(--sig-ok-bd)]",
 };
 
 export const toneBg: Record<Tone, string> = {
-  neutral: "bg-zinc-800/60",
-  trusted: "bg-emerald-500/10",
-  private: "bg-amber-500/10",
-  untrusted: "bg-red-500/10",
-  blocked: "bg-red-500/15",
-  frozen: "bg-sky-500/10",
-  ok: "bg-emerald-500/15",
+  neutral: "bg-[var(--bg-subtle)]",
+  trusted: "bg-[var(--sig-ok-bg)]",
+  private: "bg-[var(--sig-priv-bg)]",
+  untrusted: "bg-[var(--sig-bad-bg)]",
+  blocked: "bg-[var(--sig-bad-bg)]",
+  frozen: "bg-[var(--sig-gate-bg)]",
+  ok: "bg-[var(--sig-ok-bg)]",
 };
 
+export const toneInkVar: Record<Tone, string> = {
+  neutral: "var(--ink-muted)",
+  trusted: "var(--sig-ok)",
+  private: "var(--sig-priv)",
+  untrusted: "var(--sig-bad)",
+  blocked: "var(--sig-bad)",
+  frozen: "var(--sig-gate)",
+  ok: "var(--sig-ok)",
+};
+
+/**
+ * Triple-redundant geometric status glyph (color + distinct shape, always paired with text).
+ * Trusted/OK = solid diamond, Private = half square, Untrusted/Blocked = triangle, Frozen = double bar.
+ */
+export function StatusMark({ tone = "neutral", className = "h-3 w-3" }: { tone?: Tone; className?: string }) {
+  const color = toneInkVar[tone];
+  if (tone === "trusted" || tone === "ok") {
+    return (
+      <svg aria-hidden viewBox="0 0 12 12" className={`shrink-0 ${className}`}>
+        <path d="M6 1.2 10.8 6 6 10.8 1.2 6Z" fill={color} />
+      </svg>
+    );
+  }
+  if (tone === "private") {
+    return (
+      <svg aria-hidden viewBox="0 0 12 12" className={`shrink-0 ${className}`}>
+        <rect x="1.5" y="1.5" width="9" height="9" fill="none" stroke={color} strokeWidth="1.5" />
+        <rect x="1.5" y="6" width="9" height="4.5" fill={color} />
+      </svg>
+    );
+  }
+  if (tone === "untrusted" || tone === "blocked") {
+    return (
+      <svg aria-hidden viewBox="0 0 12 12" className={`shrink-0 ${className}`}>
+        <path d="M6 1.4 11 10.2H1Z" fill="none" stroke={color} strokeWidth="1.5" strokeLinejoin="miter" />
+        <rect x="5.35" y="4.5" width="1.3" height="2.8" fill={color} />
+        <rect x="5.35" y="8" width="1.3" height="1.2" fill={color} />
+      </svg>
+    );
+  }
+  if (tone === "frozen") {
+    return (
+      <svg aria-hidden viewBox="0 0 12 12" className={`shrink-0 ${className}`}>
+        <rect x="2" y="1.5" width="2.8" height="9" fill={color} />
+        <rect x="7.2" y="1.5" width="2.8" height="9" fill={color} />
+      </svg>
+    );
+  }
+  return (
+    <svg aria-hidden viewBox="0 0 12 12" className={`shrink-0 ${className}`}>
+      <circle cx="6" cy="6" r="3" fill="none" stroke={color} strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+/**
+ * Unboxed inline metadata tag: enforces zero-pill discipline for static labels.
+ * Always pairs geometric shape + color + explicit text.
+ */
+export function MetaMark({ tone = "neutral", children, className = "" }: { tone?: Tone; children: ReactNode; className?: string }) {
+  return (
+    <span className={`inline-flex items-center gap-1 whitespace-nowrap font-mono text-[11px] font-medium leading-4 tabular-nums ${toneText[tone]} ${className}`}>
+      <StatusMark tone={tone} className="h-2.5 w-2.5" />
+      <span>{children}</span>
+    </span>
+  );
+}
+
+/**
+ * Legacy export kept minimal & square/un-pilled (hairline stamp) only for strong policy/gate seals.
+ */
 export function Chip({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) {
   return (
-    <span className={`inline-flex items-center gap-1 rounded border px-1.5 py-px font-mono text-[11px] leading-4 ${toneBorder[tone]} ${toneBg[tone]} ${toneText[tone]}`}>
+    <span className={`inline-flex items-center gap-1 whitespace-nowrap border px-1.5 py-0.5 font-mono text-[10.5px] font-medium leading-3.5 tabular-nums ${toneBorder[tone]} ${toneBg[tone]} ${toneText[tone]}`}>
       {children}
     </span>
   );
 }
 
-export function Button({ variant = "secondary", className = "", ...props }: ComponentProps<"button"> & { variant?: "primary" | "secondary" | "danger" | "ghost" }) {
+export function Button({
+  variant = "secondary",
+  size = "default",
+  className = "",
+  ...props
+}: ComponentProps<"button"> & {
+  variant?: "primary" | "secondary" | "danger" | "ghost";
+  size?: "default" | "sm" | "icon";
+}) {
   const styles = {
-    primary: "bg-zinc-100 text-zinc-900 hover:bg-white",
-    secondary: "border border-zinc-700 bg-zinc-900 text-zinc-100 hover:bg-zinc-800",
-    danger: "border border-red-500/60 bg-red-500/10 text-red-200 hover:bg-red-500/20",
-    ghost: "text-zinc-300 hover:bg-zinc-800",
+    primary: "bg-[var(--ink-primary)] text-[var(--bg-surface)] border border-[var(--ink-primary)] hover:opacity-90",
+    secondary: "bg-[var(--bg-surface)] text-[var(--ink-primary)] border border-[var(--border-strong)] hover:bg-[var(--bg-subtle)]",
+    danger: "bg-[var(--sig-bad-bg)] text-[var(--sig-bad)] border border-[var(--sig-bad-bd)] hover:opacity-90",
+    ghost: "bg-transparent text-[var(--ink-secondary)] border border-transparent hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]",
   }[variant];
+  const sizes = {
+    default: "h-8 px-3 text-xs",
+    sm: "h-7 px-2.5 text-[11px]",
+    icon: "h-7 w-7 p-0",
+  }[size];
   return (
     <button
       type="button"
-      className={`inline-flex h-8 items-center gap-1.5 rounded px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 disabled:cursor-not-allowed disabled:opacity-50 ${styles} ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[3px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-focus)] disabled:cursor-not-allowed disabled:opacity-45 ${sizes} ${styles} ${className}`}
       {...props}
     />
   );

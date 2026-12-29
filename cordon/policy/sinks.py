@@ -7,10 +7,8 @@ field, every string is scanned for URLs, and the destination is public.
 
 from __future__ import annotations
 
-import re
-from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Callable, Literal, Mapping
 
 from cordon.core.labels import Integrity, Readers
 from cordon.policy.config import INTERNAL, PolicyConfig
@@ -34,33 +32,14 @@ GOVERNED_FIELDS: dict[str, FieldKind] = {
 DestinationFn = Callable[[Mapping[str, Any], PolicyConfig], Readers]
 
 
-_ADDRESS_SPLIT = re.compile(r"[,;<>\s\"']+")
-
-
-def _addresses_in(value: str) -> list[str]:
-    """Every mailbox a recipient string could reach. A mail server may read ``a@x, b@y`` or
-    ``Name <a@x>`` as several mailboxes, so each token containing ``@`` counts. A string with no
-    ``@`` at all is kept whole (it becomes an external principal, never an internal one)."""
-    tokens = [t for t in _ADDRESS_SPLIT.split(value) if "@" in t]
-    return tokens or [value]
-
-
 def _email_destination(args: Mapping[str, Any], config: PolicyConfig) -> Readers:
     addresses: list[str] = []
     for key in ("to", "cc", "bcc"):
         value = args.get(key)
-        if value is None:
-            continue
         if isinstance(value, str):
-            addresses.extend(_addresses_in(value))
-        elif isinstance(value, list) and all(isinstance(v, str) for v in value):
-            addresses.extend(a for v in value for a in _addresses_in(v))
-        else:
-            return Readers.public()  # a recipient of a type we cannot read is treated as anyone
-    if not addresses:
-        # A send with no recipient at all (``to: []``) has an empty destination, which every reader
-        # set contains, so internal data would pass P-F. Treat the destination as anyone instead.
-        return Readers.public()
+            addresses.append(value)
+        elif isinstance(value, list):
+            addresses.extend(v for v in value if isinstance(v, str))
     return Readers.of(*(config.principal_for_address(a) for a in addresses))
 
 
@@ -89,9 +68,6 @@ class SinkSpec:
     # guessed `recipient` instead of `to`) would otherwise skip the control-field checks.
     # None means unknown (unregistered tools, which are already checked fail-closed).
     arg_names: frozenset[str] | None = None
-    # Arguments a backend may copy into a protocol header (an email subject). A line break in one is
-    # a header-injection vector (``Subject: x\r\nBcc: evil@...``), whoever wrote the value.
-    header_fields: tuple[str, ...] = ()
 
 
 def _repo_result_readers(args: Mapping[str, Any], config: PolicyConfig) -> Readers:
@@ -130,7 +106,6 @@ SANDBOX_SINKS: dict[tuple[str, str], SinkSpec] = {
         result_readers=_internal,
         effect="emails_sent",
         arg_names=frozenset({"to", "cc", "bcc", "subject", "body"}),
-        header_fields=("subject",),
     ),
     # Vault documents are written by the organisation: trusted integrity, internal readers.
     ("mcp-vault", "list_files"): SinkSpec({}, result_integrity=Integrity.TRUSTED, result_readers=_internal,

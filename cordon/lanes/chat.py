@@ -16,7 +16,6 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from cordon.core.canonical import sha256_hex
-from cordon.llm.failover import FailoverGroqClient
 from cordon.llm.groq import GroqClient, GroqError
 from cordon.runtime.llm import SEED, TEMPERATURE, FixtureMissing, LLMError
 
@@ -35,7 +34,7 @@ class ChatLLM(Protocol):
 
 @dataclass
 class LiveChat:
-    client: GroqClient | FailoverGroqClient
+    client: GroqClient
     model: str
     classifier_model: str
 

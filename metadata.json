@@ -1,0 +1,5 @@
+{
+  "name": "Cordon",
+  "description": "Cordon: boundary-laundering and effect control for multi-agent MCP systems. Three lanes, same agents, same MCP servers.",
+  "requestFramePermissions": []
+}

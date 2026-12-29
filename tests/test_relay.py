@@ -9,6 +9,7 @@ from cordon.core.canonical import canonicalize, strict_loads
 from cordon.mcp.relay import FrameProcessor
 from cordon.mcp.wiretap import WireTap, read_tap
 
+
 # ---------------------------------------------------------------- frame processor
 
 

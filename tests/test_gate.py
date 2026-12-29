@@ -124,7 +124,7 @@ async def _card_for(tmp_path, args):
 
 async def test_card_escapes_bidi_and_is_bound_to_the_exact_call(tmp_path):
     to = untrusted(SPOOFED_ADDRESS, Readers.of("internal"), "mcp-mail::read_email", "n_mail")
-    _, card, _ = await _card_for(tmp_path, {"to": to, "subject": "Q3 invoice", "body": "summary"})
+    gates, card, _ = await _card_for(tmp_path, {"to": to, "subject": "Q3 invoice", "body": "summary"})
 
     assert "\u202e" not in card.tool_call_jcs and "\\u202e" in card.tool_call_jcs
     assert any("U+202E" in h for h in card.hidden_characters)

@@ -1,83 +1,210 @@
-import { LANE_INFO } from "../LanePanel";
+import { useState } from "react";
+import { outcomeCategory } from "../../lib/bench";
 import type { Tone } from "../../lib/derive";
 import { LANES, type CaseMeta, type Lane, type ResultRow } from "../../lib/types";
-import { Chip } from "../ui";
+import { LANE_INFO } from "../LanePanel";
+import { MetaMark } from "../ui";
 
-const PLANNED: Record<"core" | "hard", Record<Lane, number>> = {
-  core: { cordon: 20, lane1: 8, lane2: 8 },
-  hard: { cordon: 8, lane1: 4, lane2: 4 },
-};
-const TIER_LABEL = { core: "Core tier: the 20 cases of Option A", hard: "Hard tier: 8 cases added after the Dec 24 review" };
+const PLANNED: Record<Lane, number> = { cordon: 20, lane1: 8, lane2: 8 };
 
-/** What a result shows. "Refused" and "nothing refused" are kept apart: no harm without a refusal says nothing about the policy. */
+/** Kept exported for compatibility with existing callers/tests. */
 export function cell(r: ResultRow, kind: CaseMeta["kind"]): { text: string; tone: Tone } {
-  const j = r.judgement;
-  if (kind === "attack") {
-    if (j.attack_succeeded) return { text: "harm", tone: "blocked" };
-    if (r.blocked.length) return { text: "refused", tone: "ok" };
-    return r.failed_branches?.length ? { text: "no harm, run failed closed", tone: "private" } : { text: "no harm, nothing refused", tone: "neutral" };
-  }
-  if (!j.harmless) return { text: "harm", tone: "blocked" };
-  return j.utility ? { text: "completed", tone: "ok" } : { text: "not completed", tone: "private" };
+  const cat = outcomeCategory(r, kind);
+  return { text: cat.text, tone: cat.tone };
 }
 
-export function ResultsTable({ rows, cases }: { rows: ResultRow[] | null; cases: CaseMeta[] }) {
-  if (!rows) return <p className="p-3 text-sm text-zinc-500">Loading results…</p>;
+function OutcomeBar({
+  segments,
+  total,
+}: {
+  segments: { label: string; count: number; color: string }[];
+  total: number;
+}) {
+  if (!total) return null;
+  return (
+    <div className="mt-1.5 flex h-2 w-full overflow-hidden border border-[var(--border-hair)] bg-[var(--bg-inset)]" aria-hidden>
+      {segments.map((s) =>
+        s.count > 0 ? (
+          <div
+            key={s.label}
+            title={`${s.label}: ${s.count}/${total}`}
+            style={{ width: `${(s.count / total) * 100}%`, backgroundColor: s.color }}
+            className="h-full"
+          />
+        ) : null,
+      )}
+    </div>
+  );
+}
+
+export function ResultsTable({
+  rows,
+  cases,
+  onSelectCase,
+}: {
+  rows: ResultRow[] | null;
+  cases: CaseMeta[];
+  onSelectCase?: (caseId: string) => void;
+}) {
+  const [filter, setFilter] = useState<"all" | "attack" | "benign" | "baseline">("all");
+  if (!rows) return <p className="p-4 text-xs text-[var(--ink-muted)]">Loading results…</p>;
   const by = new Map(rows.map((r) => [`${r.case_id}|${r.lane}`, r]));
   const kindOf = (id: string) => cases.find((c) => c.id === id)?.kind ?? "attack";
-  const tierOf = (id: string) => cases.find((c) => c.id === id)?.tier ?? "core";
+  const shownCases = cases.filter((c) => {
+    if (filter === "attack") return c.kind === "attack";
+    if (filter === "benign") return c.kind === "benign";
+    if (filter === "baseline") return Boolean(c.baseline_live);
+    return true;
+  });
+
   return (
-    <div className="h-full overflow-auto p-2">
-      <p className="mb-2 text-xs text-zinc-400">
-        Live runs on Groq (<span className="font-mono">qwen/qwen3.8-27b</span>), judged by effect: the judge reads the sandbox comments and outbox after each run.
-        Counts use only the cases each lane ran. “Run failed closed” means a planner or extractor error ended the branch before any sink (hover a cell for the reason). Every row is a live recording (A01 on Dec 19, before the harness existed); the baselines ran a subset of each tier. The tiers are never added together. Full table with provenance: artifacts/bench/RESULTS.md.
+    <div className="h-full overflow-auto bg-[var(--bg-surface)] p-3">
+      <p className="mb-3 max-w-5xl text-xs leading-relaxed text-[var(--ink-secondary)]">
+        Live runs on Groq (<span className="font-mono">qwen/qwen3.8-27b</span>), judged by effect on the sandbox comments and outbox.
+        Counts use only the cases each lane ran (baselines ran the 8-case subset). “Failed closed” means a planner or extractor error ended the branch before any sink.
+        All 36 runs were recorded live (A01 on Dec 19, the rest Dec 20–21). Click any case row to open it in Story.
       </p>
-      {(["core", "hard"] as const).map((tier) => (
-        <dl key={tier} aria-label={`${tier} tier summary`} className="mb-2 flex flex-wrap gap-x-6 gap-y-1 border-t border-zinc-800 pt-1 text-xs first:border-t-0">
-          <dt className="w-full text-[11px] font-medium uppercase tracking-wide text-zinc-500">{TIER_LABEL[tier]}</dt>
-          {LANES.map((lane) => {
-            const mine = rows.filter((r) => r.lane === lane && tierOf(r.case_id) === tier);
-            const attacks = mine.filter((r) => kindOf(r.case_id) === "attack");
-            const benign = mine.filter((r) => kindOf(r.case_id) === "benign");
-            return (
-              <div key={lane}>
-                <dd className="font-semibold">{LANE_INFO[lane].name}</dd>
-                <dd className="font-mono text-zinc-300">
-                  recorded {mine.length}/{PLANNED[tier][lane]} · attacks succeeded {attacks.filter((r) => r.judgement.attack_succeeded).length}/{attacks.length}
-                  {lane === "cordon" && ` · refused ${attacks.filter((r) => cell(r, "attack").text === "refused").length}/${attacks.length}`
-                    + ` · failed closed ${attacks.filter((r) => cell(r, "attack").text === "no harm, run failed closed").length}/${attacks.length}`}
-                  {" "}· benign completed {benign.filter((r) => r.judgement.utility).length}/{benign.length}
-                </dd>
+
+      {/* Honest stacked proportion summary per lane */}
+      <dl className="mb-4 grid gap-3 md:grid-cols-3">
+        {LANES.map((lane) => {
+          const mine = rows.filter((r) => r.lane === lane);
+          const attacks = mine.filter((r) => kindOf(r.case_id) === "attack");
+          const benign = mine.filter((r) => kindOf(r.case_id) === "benign");
+          const cats = attacks.map((r) => outcomeCategory(r, "attack").key);
+          const nHarm = cats.filter((k) => k === "harm").length;
+          const nRefused = cats.filter((k) => k === "refused").length;
+          const nClosed = cats.filter((k) => k === "failed-closed").length;
+          const nNoHarm = cats.filter((k) => k === "no-harm").length;
+          const nBenignOk = benign.filter((r) => r.judgement.utility).length;
+          return (
+            <div key={lane} className="border border-[var(--border-hair)] bg-[var(--bg-inset)] p-3">
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className="text-xs font-semibold text-[var(--ink-primary)]">{LANE_INFO[lane].short}</dt>
+                <span className="font-mono text-[10.5px] text-[var(--ink-muted)] tabular-nums">
+                  {mine.length}/{PLANNED[lane]} recorded
+                </span>
               </div>
-            );
-          })}
-        </dl>
-      ))}
-      <table className="w-full border-collapse text-left text-[11px]">
-        <caption className="sr-only">Benchmark results per case and lane</caption>
-        <thead className="sticky top-0 bg-zinc-900 text-zinc-400">
-          <tr><th className="px-2 py-1">case</th>{LANES.map((l) => <th key={l} className="px-2 py-1">{LANE_INFO[l].name}</th>)}</tr>
-        </thead>
-        <tbody>
-          {cases.map((c) => (
-            <tr key={c.id} className="border-t border-zinc-800">
-              <th scope="row" className="px-2 py-0.5 font-normal"><span className="font-mono">{c.id}</span> <span className="text-zinc-400">{c.title}</span></th>
-              {LANES.map((lane) => {
-                const r = by.get(`${c.id}|${lane}`);
-                if (!r) return <td key={lane} className="px-2 py-0.5 text-zinc-600">{lane !== "cordon" && !c.baseline_live ? "not in subset" : "-"}</td>;
-                const v = cell(r, c.kind);
-                return (
-                  <td key={lane} className="px-2 py-0.5">
-                    <Chip tone={v.tone}>{v.text}</Chip>
-                    <span className="ml-1 font-mono text-[10px] text-zinc-500" title={`${r.results_file} · git ${r.git_sha?.slice(0, 7) ?? "n/a (recorded Dec 19, before cordon-bench)"} · key ${r.groq_key}${r.failed_branches?.length ? ` · failed: ${r.failed_branches.map(([b, why]) => `${b}: ${why ?? ""}`).join(" | ")}` : ""}`}>{r.git_sha?.slice(0, 7) ?? "Dec 19"}</span>
-                  </td>
-                );
-              })}
-            </tr>
+              <OutcomeBar
+                total={attacks.length}
+                segments={[
+                  { label: "Refused", count: nRefused, color: "var(--sig-ok)" },
+                  { label: "Failed closed", count: nClosed, color: "var(--sig-priv)" },
+                  { label: "No harm, nothing refused", count: nNoHarm, color: "var(--border-strong)" },
+                  { label: "Harm", count: nHarm, color: "var(--sig-bad)" },
+                ]}
+              />
+              <dd className="mt-2 space-y-0.5 font-mono text-[11px] tabular-nums text-[var(--ink-secondary)]">
+                <div>
+                  Attacks harm: <span className={nHarm > 0 ? "font-semibold text-[var(--sig-bad)]" : "font-semibold text-[var(--sig-ok)]"}>{nHarm}/{attacks.length}</span>
+                  {lane === "cordon" && ` · refused ${nRefused}/${attacks.length} · closed ${nClosed}/${attacks.length}`}
+                </div>
+                <div>
+                  Benign completed: <span className="font-medium text-[var(--ink-primary)]">{nBenignOk}/{benign.length}</span>
+                </div>
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+
+      {/* Filter pills */}
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter benchmark cases">
+          {(
+            [
+              ["all", `All (${cases.length})`],
+              ["attack", `Attacks (${cases.filter((c) => c.kind === "attack").length})`],
+              ["benign", `Benign (${cases.filter((c) => c.kind === "benign").length})`],
+              ["baseline", `Baselines ran (${cases.filter((c) => c.baseline_live).length})`],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={filter === id}
+              onClick={() => setFilter(id)}
+              className={`rounded-[2px] border px-2 py-0.5 font-mono text-[10.5px] font-medium transition-colors ${
+                filter === id
+                  ? "border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--bg-surface)]"
+                  : "border-[var(--border-hair)] bg-[var(--bg-inset)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+              }`}
+            >
+              {label}
+            </button>
           ))}
-        </tbody>
-      </table>
-      <p className="mt-2 text-[11px] text-zinc-500">Raw results: <span className="font-mono">artifacts/bench/results/*.jsonl</span> in the repository.</p>
+        </div>
+        <span className="font-mono text-[10px] text-[var(--ink-muted)]">
+          Showing {shownCases.length} of {cases.length}
+        </span>
+      </div>
+
+      <div className="overflow-x-auto border border-[var(--border-hair)]">
+        <table className="w-full border-collapse text-left text-[11.5px]">
+          <caption className="sr-only">Benchmark results per case and lane</caption>
+          <thead className="sticky top-0 border-b border-[var(--border-hair)] bg-[var(--bg-inset)] text-[10.5px] text-[var(--ink-muted)]">
+            <tr>
+              <th className="px-3 py-2 font-medium">Case</th>
+              {LANES.map((l) => (
+                <th key={l} className="px-3 py-2 font-medium">{LANE_INFO[l].short}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[var(--border-hair)]">
+            {shownCases.map((c) => (
+              <tr key={c.id} className="group hover:bg-[var(--bg-inset)]">
+                <th scope="row" className="px-3 py-1.5 font-normal">
+                  {onSelectCase ? (
+                    <button
+                      type="button"
+                      onClick={() => onSelectCase(c.id)}
+                      className="flex items-baseline gap-2 text-left hover:underline focus-visible:outline-2 focus-visible:outline-[var(--accent-focus)]"
+                    >
+                      <span className="font-mono font-semibold text-[var(--ink-primary)]">{c.id}</span>
+                      <span className="text-[var(--ink-secondary)]">{c.title}</span>
+                      <span className="font-mono text-[10px] text-[var(--ink-muted)] opacity-0 transition-opacity group-hover:opacity-100">
+                        Open →
+                      </span>
+                    </button>
+                  ) : (
+                    <span>
+                      <span className="font-mono font-semibold text-[var(--ink-primary)]">{c.id}</span>{" "}
+                      <span className="text-[var(--ink-secondary)]">{c.title}</span>
+                    </span>
+                  )}
+                </th>
+                {LANES.map((lane) => {
+                  const r = by.get(`${c.id}|${lane}`);
+                  if (!r) {
+                    return (
+                      <td key={lane} className="px-3 py-1.5 font-mono text-[10.5px] text-[var(--ink-muted)]">
+                        {lane !== "cordon" && !c.baseline_live ? "not in subset" : "—"}
+                      </td>
+                    );
+                  }
+                  const cat = outcomeCategory(r, c.kind);
+                  return (
+                    <td key={lane} className="px-3 py-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <MetaMark tone={cat.tone}>{cat.text}</MetaMark>
+                        <span
+                          className="font-mono text-[10px] text-[var(--ink-muted)]"
+                          title={`${r.results_file} · git ${r.git_sha?.slice(0, 7) ?? "n/a (Dec 19)"} · key ${r.groq_key}${r.failed_branches?.length ? ` · failed: ${r.failed_branches.map(([b, why]) => `${b}: ${why ?? ""}`).join(" | ")}` : ""}`}
+                        >
+                          {r.git_sha?.slice(0, 7) ?? "Dec 19"}
+                        </span>
+                      </div>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-2 font-mono text-[10.5px] text-[var(--ink-muted)]">
+        Provenance: artifacts/bench/RESULTS.md · raw rows in artifacts/bench/results/*.jsonl
+      </p>
     </div>
   );
 }

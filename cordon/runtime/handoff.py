@@ -18,9 +18,8 @@ what the parent branch is allowed (the ledger enforces this atomically).
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Mapping
 
 from cordon.core.handles import HandleStore
 from cordon.core.labels import TypedValue

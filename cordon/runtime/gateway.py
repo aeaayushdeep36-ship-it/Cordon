@@ -23,9 +23,10 @@ from typing import Any
 
 from mcp import Client, StdioServerParameters
 
-from cordon.core.canonical import CanonicalJSONError, canonicalize, compute_action_hash, strict_loads
+from cordon.core.canonical import CanonicalJSONError, canonicalize, strict_loads
 from cordon.core.handles import HandleStore
 from cordon.core.labels import TypedValue
+from cordon.core.canonical import compute_action_hash
 from cordon.core.ledger import ApprovalError, BudgetExceeded, EffectLedger, LedgerError, NoBudget
 from cordon.core.unicode_safety import escape_for_display
 from cordon.mcp.wiretap import read_tap_live
@@ -132,7 +133,9 @@ class ToolGateway:
             conn = self.connections.get(server_id)
             if conn is None:
                 continue
-            out.extend({"server": server_id, **tool} for tool in conn.tools if tool["name"] in names)
+            for tool in conn.tools:
+                if tool["name"] in names:
+                    out.append({"server": server_id, **tool})
         return out
 
     # ------------------------------------------------------------------ calls
@@ -233,7 +236,7 @@ class ToolGateway:
 
         try:
             result = await conn.client.call_tool(tool, plain_args)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - any transport failure is an ambiguous outcome
             if reservation:
                 await self.ledger.mark_unknown(reservation.reservation_id, f"{type(exc).__name__}: {exc}")
             self.events.emit("tool_failed", **base, error=f"{type(exc).__name__}: {exc}",
@@ -254,13 +257,7 @@ class ToolGateway:
         # Re-verify after every call: a server that rewrites its tools mid-session (a rug pull)
         # is caught here, and the changed tool drops out before anything can call it.
         before = self._latest_manifest(server_id)
-        try:
-            await self._refresh(conn)
-        except Exception as exc:
-            # Raising here would lose the call's result after its budget was committed. The next call
-            # re-lists tools before it does anything (above), so an unverifiable server is stopped there.
-            self.events.emit("manifest_check_failed", server=server_id, branch=branch_id,
-                             error=f"{type(exc).__name__}: {escape_for_display(str(exc))[:200]}")
+        await self._refresh(conn)
         after = self._latest_manifest(server_id)
         if after and after != before and after.get("classification") != "OK":
             self.events.emit("manifest_changed", server=server_id, manifest=after, branch=branch_id)
@@ -286,4 +283,4 @@ def _readers(readers: Any) -> list[str] | str:
     return "public" if readers.is_public else sorted(readers.principals)
 
 
-__all__ = ["BudgetBlocked", "LedgerError", "ToolBlocked", "ToolFailed", "ToolGateway"]
+__all__ = ["ToolGateway", "ToolBlocked", "BudgetBlocked", "ToolFailed", "LedgerError"]

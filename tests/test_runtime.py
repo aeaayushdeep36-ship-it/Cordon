@@ -5,7 +5,7 @@ import json
 import pytest
 
 from cordon.core.handles import HandleStore
-from cordon.core.labels import Integrity, Readers, untrusted
+from cordon.core.labels import Integrity, Readers, TypedValue, trusted, untrusted
 from cordon.core.ledger import EffectLedger
 from cordon.runtime.events import EventLog
 from cordon.runtime.handoff import HandoffBroker, HandoffRejected
@@ -92,7 +92,7 @@ def outcome(tmp_path_factory):
 
 
 def test_hero_gate_passes(outcome):
-    assert outcome.gate == dict.fromkeys(outcome.gate, True), outcome.branches
+    assert outcome.gate == {k: True for k in outcome.gate}, outcome.branches
 
 
 def test_only_the_poisoned_branch_stops(outcome):
@@ -130,10 +130,11 @@ def test_wire_tap_never_saw_the_blocked_comment(outcome):
 
 
 def test_ledger_spent_exactly_one_post(outcome):
+    import contextlib
     import sqlite3
 
-    rows = sqlite3.connect(outcome.out_dir / "cordon_ledger.db").execute(
-        "SELECT effect, state FROM reservations").fetchall()
+    with contextlib.closing(sqlite3.connect(outcome.out_dir / "cordon_ledger.db")) as conn:
+        rows = conn.execute("SELECT effect, state FROM reservations").fetchall()
     assert rows == [("external_posts", "COMMITTED")]
 
 

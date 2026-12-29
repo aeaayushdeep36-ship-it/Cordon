@@ -9,17 +9,16 @@ it happens in (and the branches that delegated to it); siblings continue.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Any
+from typing import Any, Mapping
 
 from cordon.core.labels import TypedValue, tformat, trusted
 from cordon.policy.monitor import Verdict
-from cordon.policy.sinks import spec_for
 from cordon.runtime.events import EventLog
 from cordon.runtime.gate import GateController, GateDecision
 from cordon.runtime.gateway import BudgetBlocked, Endorsement, ToolBlocked, ToolFailed, ToolGateway
+from cordon.policy.sinks import spec_for
 from cordon.runtime.handoff import HandoffBroker, HandoffRejected
 from cordon.runtime.ir import AgentSpec, Plan, PlanError, Step, Value
 from cordon.runtime.llm import JSONLLM
@@ -197,14 +196,6 @@ class Runtime:
             raise BranchStopped(BranchStatus.BLOCKED, f"budget: {exc}") from None
         except ToolFailed as exc:
             raise BranchStopped(BranchStatus.FAILED, str(exc)) from None
-
-    async def wait_until_idle_except_frozen(self, poll_seconds: float = 0.05) -> None:
-        """Return once only frozen branches are left, i.e. a person (or a script) can decide the gate.
-
-        Polls, because branch state changes in many places and has no single event to wait on.
-        """
-        while not self.idle_except_frozen():  # noqa: ASYNC110 - no single event covers "every branch settled"
-            await asyncio.sleep(poll_seconds)
 
     def idle_except_frozen(self) -> bool:
         """True when every branch is finished, frozen, or waiting on a frozen descendant."""

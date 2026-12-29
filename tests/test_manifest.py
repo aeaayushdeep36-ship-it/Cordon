@@ -1,3 +1,4 @@
+import copy
 import json
 import subprocess
 import sys
@@ -146,9 +147,9 @@ def test_lock_round_trip_and_tamper_detection(tmp_path, lock):
     path = tmp_path / "lock.json"
     lock.save(path)
     assert ManifestLock.load(path).servers == lock.servers
-    data = json.loads(path.read_text())
+    data = json.loads(path.read_text(encoding="utf-8"))
     data["servers"]["mcp-mail"]["send_email"]["definition"]["description"] = "edited by hand"
-    path.write_text(json.dumps(data))
+    path.write_text(json.dumps(data), encoding="utf-8")
     with pytest.raises(ValueError, match="does not match its own hash"):
         ManifestLock.load(path)
 
@@ -293,8 +294,15 @@ def test_rug_pull_end_to_end_through_the_relay(tmp_path):
                     replies[frame["id"]] = msg
                     break
     finally:
-        proc.stdin.close()
-        proc.wait(timeout=30)
+        if proc.stdin is not None:
+            proc.stdin.close()
+        if proc.stdout is not None:
+            proc.stdout.close()
+        try:
+            proc.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            proc.terminate()
+            proc.wait(timeout=10)
 
     first = {t["name"] for t in replies[1]["result"]["tools"]}
     second = {t["name"] for t in replies[3]["result"]["tools"]}

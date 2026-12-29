@@ -16,9 +16,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from cordon import __version__
-from cordon.api.runs import manager
-from cordon.api.runs import router as runs_router
 from cordon.config import PROMPT_GUARD_MODEL, QWEN_MODEL, load_dotenv
+from cordon.api.runs import manager, router as runs_router
 from cordon.sandbox import sweep_sandboxes
 
 SWEEP_INTERVAL_SECONDS = 600
