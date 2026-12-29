@@ -7,7 +7,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-COPY pyproject.toml README.md LICENSE ./
+COPY pyproject.toml README.md LICENSE manifest_lock.json ./
 COPY cordon ./cordon
 COPY servers ./servers
 RUN pip install --no-cache-dir . \
